@@ -1,0 +1,92 @@
+Duality profile checks for BERYL, 16 December 2026 UTC
+
+Six of seven subscription entries passed both traffic checks in one Lima run.
+Entries 01–04, 06 and 07 returned HTTPS 204 and a public IPv4 different from the VM baseline.
+Entry 05 returned HTTPS 204 but the same public IPv4. Exclude it from this result.
+The v1.0 summary says FAILED when even one entry misses either check. The individual rows
+show that the live test finished and explain why its all-profiles condition failed.
+Numbers are positions in that response only. No links, IDs, IPs or profile names were retained.
+
+mac/duality-validate.sh v1.0, commit bb597e8, dedicated Ubuntu 24.04 arm64 Lima guest.
+The local OpenWrt Docker image only supplied the APK extractor and runtime libraries.
+The engine ran in Lima as an unprivileged process. No router, TUN or system route changes.
+Input came from a one-time hidden Mac dialog. The guest fetched the subscription over HTTPS
+with the router.sh v1.0.0 user agent and format=links. No vendor installer ran on live data.
+The local control used a direct outbound. Each live test used one outbound over loopback SOCKS,
+checking https://www.gstatic.com/generate_204 and comparing https://api.ipify.org over HTTPS.
+A changed address does not identify the exit operator or imply seven distinct servers.
+The group check validates syntax only. No failover, LuCI or physical switch test was performed.
+
+---- Control (public HTTPS, synthetic profiles only) ----
+==== EVIDENCE ====
+Script:     mac/duality-validate.sh v1.0
+Run ID:     20261216-155325
+Machine:    <REDACTED>
+Time:       2026-12-16T15:53:25Z UTC  (macOS 26.7.1 arm64)
+Parameters: --vm=vpn-ninja-duality --kit=<KIT> --log-dir=<LOG_DIR> --source=control
+WARNING: The requested image's platform (linux/aarch64_generic) does not match the detected host platform (linux/arm64/v8.5) and no specific platform was requested
+Lima arm64, verified kit podkop-engine 1.14.6-r30
+profile=01 vless transport=ws security=tls config=ok
+profile=02 vless transport=xhttp security=tls config=ok
+urltest_config=ok members=2
+profiles=2 config_ok=2 traffic_ok=skipped
+baseline_https204=ok baseline_ipv4=ok
+loopback_direct_https204=ok exit_ipv4=same
+End:        2026-12-16T15:53:29Z UTC
+
+Status:     PASSED
+==== END ====
+LOG: <LOG_DIR>/EVIDENCE-duality-lima-20261216-155325.txt
+
+---- Live subscription (one run) ----
+==== EVIDENCE ====
+Script:     mac/duality-validate.sh v1.0
+Run ID:     20261216-155334
+Machine:    <REDACTED>
+Time:       2026-12-16T15:53:34Z UTC  (macOS 26.7.1 arm64)
+Parameters: --vm=vpn-ninja-duality --kit=<KIT> --log-dir=<LOG_DIR> --source=dialog
+WARNING: The requested image's platform (linux/aarch64_generic) does not match the detected host platform (linux/arm64/v8.5) and no specific platform was requested
+Lima arm64, verified kit podkop-engine 1.14.6-r30
+subscription=received recognized=7 ignored=0
+baseline_https204=ok baseline_ipv4=ok
+profile=01 trojan transport=ws security=tls config=ok https204=ok exit_ipv4=changed
+profile=02 trojan transport=ws security=tls config=ok https204=ok exit_ipv4=changed
+profile=03 trojan transport=ws security=tls config=ok https204=ok exit_ipv4=changed
+profile=04 trojan transport=ws security=tls config=ok https204=ok exit_ipv4=changed
+profile=05 trojan transport=ws security=tls config=ok https204=ok exit_ipv4=same
+profile=06 trojan transport=ws security=tls config=ok https204=ok exit_ipv4=changed
+profile=07 trojan transport=ws security=tls config=ok https204=ok exit_ipv4=changed
+urltest_config=ok members=7
+profiles=7 config_ok=7 traffic_ok=6
+End:        2026-12-16T15:54:00Z UTC
+
+Status:     FAILED (dialog or cleanup)
+==== END ====
+LOG: <LOG_DIR>/EVIDENCE-duality-lima-20261216-155334.txt
+
+---- Separate OpenWrt comparison (synthetic Trojan profiles only) ----
+Run tools/test/test-duality-config.sh with the same installer and kit as in
+EVIDENCE-duality-config-20261216.txt and a third argument of trojan.
+The original vless test also passed after adding this case.
+Synthetic protocol: trojan
+WARNING: The requested image's platform (linux/aarch64_generic) does not match the detected host platform (linux/arm64/v8.5) and no specific platform was requested
+jq-1.8.1
+/tmp/vendor.sh: OK
+PASS  plain feed matched both UCI entries byte for byte after CRLF normalization
+PASS  vendor changed routing and DNS, added helper, subscription and six-hour job
+PASS  Podkop generated the expected TLS URLTest group and the kit engine accepted it
+The servers are up to date.
+PASS  unchanged Base64 and empty refresh kept the current group without restart
+Servers updated: 1.
+PASS  changed Base64 feed requested enable and restart even while paused
+Duality VPN is removed from this router. podkop stays installed and off.
+PASS  remove left changed settings and requested disable
+WARNING: The requested image's platform (linux/aarch64_generic) does not match the detected host platform (linux/arm64/v8.5) and no specific platform was requested
+jq-1.8.1
+PASS  one server needed only proxy_string in existing proxy / url mode
+PASS  clean guest changed only proxy_config_type and urltest_proxy_links
+PASS  single outbound matched the first member apart from its tag
+PASS  changing the transport path changed the outbound despite identical credentials
+PASS  original Podkop configuration restored
+PASS  identical outbound JSON, including URLTest membership and automatic selection
+ALL PASS (offline fixtures only)

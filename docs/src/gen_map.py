@@ -30,8 +30,8 @@ DEVICES = [
     ("clients", "Phone, computer", "on WORK Wi-Fi or cable", 20, 40, "Need no VPN app behind the router; v2rayN when away from it.",
      [("macOS VPN settings", md("MACOS-VPN-SETTINGS.md")), ("v2rayN on macOS", md("V2RAYN-MACOS.md")), ("Field check", md("FIELD-CHECK.md"))],
      ["mac/field-client-check.sh", "mac/clean-state.sh", "mac/watch-vpn.sh"]),
-    ("beryl", "BERYL-7C95", "MAIN; BERYL-150F spare", 300, 40, "BERYL-7C95: set up and verified (6 Dec). BERYL-150F: stock, next.",
-     [("Router setup", "router-setup.html"), ("Travel: any Wi-Fi", "router-setup.html#travel"), ("Cookbook: router", md("COOKBOOK.md", "Router")),
+    ("beryl", "BERYL-7C95", "MAIN; BERYL-150F spare", 300, 40, "BERYL-7C95 stays frozen. BERYL-150F has OpenWrt and Podkop. Duality setup comes first next session.",
+     [("Duality on BERYL-150F", "duality-beryl.html#session"), ("Router setup", "router-setup.html"), ("Travel: any Wi-Fi", "router-setup.html#travel"), ("Cookbook: router", md("COOKBOOK.md", "Router")),
       ("Speed", md("SPEED.md"))],
      ["mac/router-guide.sh", "mac/router-reach.sh", "mac/router-vpn-check.sh", "router/state.sh", "router/perf.sh"]),
     ("tplink", "TPLINK-2195", "home router", 580, 40, "On the provider's line (tied to it, L62); BERYL's WAN goes into its LAN socket.",
@@ -50,6 +50,7 @@ LINKS = [("clients", "beryl", "WORK"), ("beryl", "tplink", "cable or Wi-Fi"), ("
 
 SITUATIONS = [
     ("I want to", [
+        ("Set up Duality on BERYL-150F", "duality-beryl.html#session", None),
         ("Set up a router from scratch", "router-setup.html", "bash mac/router-guide.sh"),
         ("Use the router on a hotel or cafe Wi-Fi", "router-setup.html#travel", None),
         ("Change a password, the Wi-Fi name or key", md("COOKBOOK.md", "Router"), None),

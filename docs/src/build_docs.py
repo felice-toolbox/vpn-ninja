@@ -49,6 +49,7 @@ TABS = [
     ("beryl2", "BERYL-150F run", "BERYL-150F-RUN.md", "The second router: every procedure in order, with what each must say."),
     ("plan1211", "Plan: routes + fallback", "PLAN-FALLBACK-ROUTES.md", "Split routing on BERYL-150F and the alwaysdata fallback with a switch: steps to approve."),
     ("routes", "Split routing", "ROUTES.md", "Which sites go through the VPN: check, compare, push (D-30)."),
+    ("duality", "Duality VPN", "duality-beryl.html", "Setup plan for BERYL-150F with Podkop, split routing and the MODE switch."),
     ("emergency", "Emergency: alwaysdata", "EMERGENCY-ALWAYSDATA.md", "VLESS behind alwaysdata's HTTPS when every server is dark; breaks their rules, read the warning."),
     ("dlink", "DLINK-TW11", "DLINK-TW11-RUN.md", "D-Link DIR-825 rev. I1: VLANs yes, VLESS no; inspection, backup and update plan."),
     ("phone", "Phone", "PHONE.md", "VPN on an Android phone: v2rayNG with server C's links, and the check on the phone."),

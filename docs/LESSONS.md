@@ -94,6 +94,8 @@ The Plan tab of `docs/index.html` shows the same items on the journey map.
 | L16 | GitHub downloads failed (HTTP 503/504) while GP was connected. | Disconnect GP, or download elsewhere and pass `XRAY_ZIP=`; the checksum is verified either way. | Bundle binaries in packages; pin version and SHA-256. |
 | L17 | The agent's guard forbids remote shells and (in the old workspace) writes outside it. | The user runs server commands; files are staged and copied with one `rsync`. This repo is inside the agent's workspace, so writes work here. | Plan for the user executing; give one command per step and say where it runs. |
 | L18 | A pasted command block once included its trailing stop command; a domain inside a command became a link. | Minimal blocks; no bare domains in commands. | Give only what runs now. |
+| L89 | In Ubuntu on Lima, the OpenWrt engine reported that the executable was missing even though the file was present. | Ran the binary with the matching musl loader and libgcc from the isolated OpenWrt image. | Check the runtime libraries when moving the router engine to a different Linux distribution. Keep them local to the test. |
+| L90 | One Duality profile returned HTTPS 204 but showed the same public IPv4 as the VM control. | Kept only the six profiles that passed both checks in the [Lima run](../evidence/EVIDENCE-duality-lima-20261216.txt). | Compare an address of the same family with a direct control. A successful request alone cannot confirm the exit changed. |
 
 ## Testing Windows scripts on a Mac (Docker)
 

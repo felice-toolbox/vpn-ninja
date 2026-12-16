@@ -1,0 +1,37 @@
+==== EVIDENCE ====
+Test:       tools/test/test-duality-config.sh
+Date:       2026-12-16 UTC
+Inputs:     Duality router.sh v1.0.0, SHA-256 39133f9eaf96e2a2bab2149f4cc498e448aec747a77074cb122822362a21a121
+            OpenWrt 25.12.6 aarch64_generic rootfs in Docker Desktop, network disabled
+            Podkop 0.7.24-r1 and podkop-engine 1.14.6-r30 extracted from the project kit
+Reproduce:  bash tools/test/test-duality-config.sh <REVIEWED_INSTALLER_FILE> <KIT_DIRECTORY>
+Scope:      Synthetic VLESS WebSocket + XHTTP / TLS profiles and a split-routing fixture.
+            Real UCI, Podkop outbound generation, jq and sing-box check in two disposable containers.
+Stubs:      Package detection, subscription download, LAN discovery, logger, cron and Podkop service calls.
+Limits:     No real account, physical router, LuCI, traffic, server selection in operation or failover.
+            Docker reported the generic OpenWrt architecture label. The guest binaries ran.
+
+---- Test output ----
+WARNING: The requested image's platform (linux/aarch64_generic) does not match the detected host platform (linux/arm64/v8.5) and no specific platform was requested
+jq-1.8.1
+/tmp/vendor.sh: OK
+PASS  plain feed matched both UCI entries byte for byte after CRLF normalization
+PASS  vendor changed routing and DNS, added helper, subscription and six-hour job
+PASS  Podkop generated a WS + XHTTP URLTest group and the kit engine accepted it
+The servers are up to date.
+PASS  unchanged Base64 and empty refresh kept the current group without restart
+Servers updated: 1.
+PASS  changed Base64 feed requested enable and restart even while paused
+Duality VPN is removed from this router. podkop stays installed and off.
+PASS  remove left changed settings and requested disable
+WARNING: The requested image's platform (linux/aarch64_generic) does not match the detected host platform (linux/arm64/v8.5) and no specific platform was requested
+jq-1.8.1
+PASS  one server needed only proxy_string in existing proxy / url mode
+PASS  clean guest changed only proxy_config_type and urltest_proxy_links
+PASS  single outbound matched the first member apart from its tag
+PASS  changing the transport path changed the outbound despite identical IDs
+PASS  original Podkop configuration restored
+PASS  identical outbound JSON, including URLTest membership and automatic selection
+ALL PASS (offline fixtures only)
+Status:     PASS (configuration only)
+==== END ====

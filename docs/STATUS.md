@@ -1,4 +1,8 @@
-# STATUS (as of 2026-11-24)
+# STATUS (updated 2026-12-16)
+
+**Next session’s first task** — [Set up Duality on BERYL-150F](src/pages/duality-beryl.html#session) using the existing
+OpenWrt and Podkop installation. [Queue item 1](NEXT-STEPS.md) covers the missing private transfer step.
+The VM checks are complete. The router trial is pending. Keep BERYL-7C95 frozen.
 
 Terms: [glossary](GLOSSARY.md).
 
@@ -16,7 +20,7 @@ Real addresses, hostnames and the camouflage site are placeholders here; real va
 `evidence/rupc-mac-2026-12-09/`. **Test 3 (the evening 19:00-23:00) still to run** (`docs/RU-PC-RUN.md`). **Open: server B** (D-17). | `windows/phase2b2c-EXECUTED/RESULTS/EVIDENCE-phase2b-tunnel-20261108-195210.txt`, `windows/phase2b2c-EXECUTED/RESULTS/EVIDENCE-phase2c-monitor-20261108-200950.txt`, `evidence/rupc-mac-2026-12-08/` |
 | G3 | Works on 2+ real home ISPs (friends)? | NOT STARTED | - |
 | G4 | Work laptop needs a router? | NOT DECIDED. Known: GlobalProtect portal `<EMPLOYER_GP_PORTAL>` (<EMPLOYER_GP_PORTAL_IP>, the employer's company AS, DE) answers HTTPS from RU (prelogin HTTP 200). GP tunnel (IPsec UDP 4501) untested. AWS Client VPN is OpenVPN-based (OpenVPN blocked in RU since Feb 2026); its endpoint/proto not yet known. AWS EC2/S3 in 6 regions reachable from RU-PC without throttling. | phase0 quick evidence |
-| G5 | Router stack + twin pass? | **UNIT 1 PASS** (BERYL-7C95, 2026-12-06): OpenWrt 25.12.6 + Podkop from the offline kit, V1/V2/V4/V5/V7 passed, repeater works, speed series done (D-25). **Unit 2 (BERYL-150F): prepared, not run** (`docs/BERYL-150F-RUN.md`). | `evidence/router-2026-12-06/`, `evidence/speed-2026-12-06/` |
+| G5 | Router stack + twin pass? | **UNIT 1 PASS** (BERYL-7C95, 2026-12-06): OpenWrt 25.12.6 + Podkop from the offline kit, V1/V2/V4/V5/V7 passed, repeater works, speed series done (D-25). **BERYL-150F** completed guided setup on 8 December and split routing on 11 December. Duality remains untested on hardware. | `evidence/router-2026-12-06/`, `evidence/speed-2026-12-06/` |
 
 ## Server A (Time4VPS, <SERVER_A_IP>): DISPOSED
 
@@ -153,6 +157,24 @@ YouTube's names, the Russian .com services set vpn-ru by the user) plus Podkop's
 IPv6 address, direct at the provider's; the .com echoes skipped, ident.me used). Server: alwaysdata, against its rules
 and the 1 GB a day limit at this volume: server B is meant to take over.
 
+## Duality on BERYL (2026-12-16, six profiles confirmed in Lima)
+
+**01–04, 06 and 07** passed HTTPS 204 and changed the public IPv4 compared with the VM baseline.
+All seven [Trojan](GLOSSARY.md#g-trojan) profiles used WebSocket with TLS. Profile 05 reached HTTPS but
+showed the baseline address. Exclude it. The engine accepted the seven-member URLTest configuration.
+Failover and router operation remain untested. Neither router changed. The dedicated VM is stopped.
+
+The [Lima validator](../mac/duality-validate.sh) took the bot connection URL through a hidden Mac dialog.
+It saved only results. Numbers are positions within that one response. At transfer time, revalidate and
+provide a private way to copy a passing link from the same response. Do not select by a previous number.
+
+Separate offline tests with synthetic Trojan and VLESS links produced identical Podkop outbounds from
+the installer and a profiles-only import. Starting in proxy/URL mode, one profile needed only
+`main.proxy_string`. A group needed only `main.proxy_config_type` and `main.urltest_proxy_links`.
+The profiles-only import preserved split lists, DNS, exclusions and the pause marker.
+[Plan](src/pages/duality-beryl.html) · [Live and offline Trojan checks](../evidence/EVIDENCE-duality-lima-20261216.txt) ·
+[Original VLESS comparison](../evidence/EVIDENCE-duality-config-20261216.txt).
+
 ## Shared HTTPS front (test, 2026-12-10)
 
 A one-off test on alwaysdata (whose rules forbid proxies; the user's own risk, not for use): VLESS + XHTTP
@@ -186,7 +208,7 @@ packages cached in `.private/work/downloads/router-kit/`). Arrival check: Router
 itself is tied to TPLINK-2195, L62), Wi-Fi WORK on both bands with region RU in force (W1-W3 passed: MAIN), Podkop
 0.7.24 with podkop-engine 1.14.6-pdk from the offline kit, everything routed through server C: V1, V2, V4, V5, V7
 passed (about 47 Mbit/s), and as a repeater on TPLINK-2195's Wi-Fi with no cables (about 47 Mbit/s). Open: V3/V6 by
-hand, the backup archive. **BERYL-150F:** stock firmware, untouched; next: `bash mac/router-guide.sh`.
+hand, the backup archive. **BERYL-150F** subsequently completed guided setup on 8 December. See the later records below.
 
 **Speed series, first run (2026-12-06, medians, `docs/SPEED.md`):** BERYL through the VPN 66.7 Mbit/s (Google) / 55.1
 (Selectel) by cable, 58.4 / 52.0 on WORK (Mac link 780-867 Mbit/s at 5 GHz); TPLINK-2195 without VPN 48.8 / 74.2 by

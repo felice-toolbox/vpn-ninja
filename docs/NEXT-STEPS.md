@@ -1,16 +1,55 @@
-# NEXT STEPS (ordered; respect the gates). As of 2026-11-09.
+# Next steps · 16 December 2026
 
-Terms: [glossary](GLOSSARY.md).
+## 1. Set up Duality on BERYL-150F first
 
-Arrival in Russia around 2026-11-29. Done so far: phases 0, 1, 2a, server A setup, 2b, 2c monitor
-(G2 for server A PASS), key rotation. History of finished items: `git log` and `docs/STATUS.md`.
-Items marked **BUILD** need new code; follow `CLAUDE.md` (conventions, privacy, test before shipping).
+**Start here next session (D-32).** Follow the [numbered setup plan](src/pages/duality-beryl.html#session)
+one step at a time. The handbook opens the [same checklist](index.html#duality-session).
+Use the test [BERYL](GLOSSARY.md#g-units) at `10.77.0.1` with its existing OpenWrt, Podkop, DNS,
+split lists, exclusions and MODE behavior. Keep the work laptop disconnected. Leave BERYL-7C95 frozen.
+No reflash, kit install or vendor installer. Under D-31 the VPN list includes `com`. Preserve the direct
+exceptions and use `ident.me` as the direct check after confirming it is still unlisted.
 
-## Now (recommended order, 2026-12-09)
+**First engineering task, before asking for the subscription.** The [validator](../mac/duality-validate.sh)
+v1.0 and its [guest worker](../mac/duality_validate.py) deliberately discard all profile links. Add and
+test an opt-in private transfer for **one** currently passing [Trojan profile](GLOSSARY.md#g-trojan).
+Keep normal validation summary-only.
 
-**Plan awaiting approval (2026-12-11): [PLAN-FALLBACK-ROUTES.md](PLAN-FALLBACK-ROUTES.md)**: track R (split routing on BERYL-150F, a simple list first) and track F (the alwaysdata fallback, dormant, with an on/off switch). Nothing starts before the user approves.
+1. Add synthetic cases in [the validator tests](../tools/test/test_duality_validate.py) first. Cover mixed
+   results, changed feed order, no passing entry, cancellation, timeout and cleanup. Reject any selection
+   with failed decoding or configuration, an unsafe endpoint, missing HTTPS 204, or unchanged or unknown IPv4.
+2. In one fetch, keep the original selected URI in memory. Offer a local, user-controlled paste into LuCI
+   only after the control and that entry pass. Show the selected exit privately for the same-family
+   comparison in step 10. Keep the private channel separate from the report and
+   `tee`. Never print the link, store it in a file, put it in arguments or send it to chat. Clear temporary
+   paste data after use or cancellation. Check [podkop-check.sh](../router/podkop-check.sh) too. Its current
+   output filter explicitly covers VLESS. Test that Trojan links and passwords cannot reach either the
+   normal or failure log before running it on the new configuration.
+3. Run the unit tests below, Bash syntax checks and ShellCheck. Exercise the transfer end to end with a
+   synthetic Trojan link in Lima. Verify the pasted bytes and absence of secrets in all output. Commit the
+   tested change with its updated usage before live validation. No real link is needed for this work.
 
-0. **Split routing on the routers (D-30)**: built 2026-12-10 (`mac/routes.sh`, `router/podkop-lists.sh`, docs/ROUTES.md; tested in stubs and the OpenWrt container). Next: check the seed list from the home line, push to BERYL-150F, prove a listed site goes through and a Russian one direct. Not built: excluding the work laptop as a device (`routing_excluded_ips`). Server C's address is blocked from Russia since 2026-12-10 (STATUS); its links need a new address or another server first.
+```sh
+python3 -B -m unittest discover -s tools/test -p 'test_duality_validate.py' -v
+```
+
+**Then run the [router checklist](src/pages/duality-beryl.html#connect).** The user runs the router
+commands on the personal Mac. Record the baseline and backup before editing. Use the hidden Mac dialog
+for the bot connection link. The [six passes on 16 December](../evidence/EVIDENCE-duality-lima-20261216.txt)
+are historical positions only. Revalidate once and transfer from that same response. Never reuse the old indexes.
+
+**Done when** one new profile works on the listed site, the unlisted site still exits directly, the
+original routing and DNS are intact, and MODE pause, resume and reboot checks pass. Otherwise follow
+[rollback](src/pages/duality-beryl.html#restore) and record where the run stopped. Redact evidence and
+update STATUS, this queue, the cold-start pointers and the handbook. Multi-profile failover is a later trial.
+
+## Backlog after the Duality trial
+
+The remaining items retain their original reference numbers. The earlier
+[split routing and fallback plan](PLAN-FALLBACK-ROUTES.md) is separate. Its pending changes and
+Server B follow the Duality trial.
+
+0. **Split routing (D-30 and D-31)** passed with the expanded lists on BERYL-150F on 11 December.
+   Keep the work laptop disconnected until its direct exclusion has been verified.
 0a. **Clients without Russian services in the VPN (D-30, L83)**: change V2RAYN-MACOS (no V4-Global) and PHONE to routing
    that keeps Russian services direct (or their browser versions without the VPN); needs a tested rule set.
 0b. **Make `tools/test/test-smoke-links.sh` self-contained** (found 2026-12-10, corrected 2026-12-11): its "pass" cases
@@ -18,8 +57,8 @@ Items marked **BUILD** need new code; follow `CLAUDE.md` (conventions, privacy, 
    needs a real camouflage site on the internet (www.microsoft.com). The earlier note blamed Xray refusing private targets:
    wrong, the test server already allows Docker's host range (finalRules). Fix: a local TLS server (nginx in Docker, as in
    `test-engine-front.sh`) as the camouflage target. The other cases and the link library's own tests pass.
-1. **Server B** (Webdock, D-21; runbook [NEW-SERVER.md](NEW-SERVER.md)): the top priority. C is the only server; one
-   blocked address or a camouflage failure (C, 2026-12-05) cuts everything. Then: B from Russia with the Python probe
+1a. **Server B** (Webdock, D-21, [runbook](NEW-SERVER.md)) remains in the backlog. A second server would
+   reduce dependence on C. Test B from Russia with the Python probe
    (`probe/`, D-26; on Windows its first run is also the Windows test), then B's Vision link next to C's in Podkop on
    both routers with automatic switch-over (URLTest; BERYL-7C95 needs a freeze exception for it, D-29).
 2. **Server C's evening monitor** (test 3, [RU-PC-RUN.md](RU-PC-RUN.md) step 2 or the Python probe): smoke test first
@@ -93,7 +132,7 @@ time). Every change is tried on BERYL-150F first.
   address is in another /24 than A's, so A's passes do not cover it. **Done 2026-12-07:** C works from the Russian PC
   (user's statement; no evidence file in the repository).
 
-## 1. Server B (unblocked by D-17)
+## Server B (backlog, unblocked by D-17)
 
 - Buy Webdock VPS Essential, Denmark, monthly, **clean Ubuntu 24.04** image, SSH key
   `.private/sealed/secrets/vpn_servers.pub` (D-21). If its address fails 2a: HostHatch Sweden/Netherlands, then Vultr Stockholm (hourly; destroy and
@@ -149,8 +188,9 @@ time). Every change is tried on BERYL-150F first.
 - `router/` for GL-MT3000 on official OpenWrt 25.12.x: sysupgrade image(s) + recovery notes (U-Boot web
   recovery) + checksums downloaded in advance; offline copies of sing-box, Podkop, travelmate, luci apps.
 - `setup-router.sh`: LAN 10.77.0.1/24, SSIDs WORK (full tunnel) and DIRECT, WPA2/WPA3 mixed, 2.4 + 5 GHz,
-  non-DFS channels 36-48, 80 MHz, MSS clamping, Podkop URLTest over the Vision links of A and B (URLTest does
-  not take XHTTP), DNS via tunnel, travelmate, admin password, no cloud management.
+  non-DFS channels 36-48, 80 MHz, MSS clamping, Podkop URLTest over the Vision links of A and B
+  (the kit also accepts an XHTTP member in an offline config check, FACTS 2026-12-16), DNS via tunnel,
+  travelmate, admin password, no cloud management.
 - Twin test before arrival: sing-box (Podkop's engine) on the Russian PC with the router's outbound settings,
   reusing the phase2b harness. Accept: passes like phase 2b.
 - Verify Podkop compatibility with OpenWrt 25.12.x (apk package manager).

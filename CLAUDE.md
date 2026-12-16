@@ -8,8 +8,9 @@ redo finished work or rewrite tested scripts** without a reason, a version bump 
 ## Start here (in this order)
 
 1. This file.
-2. `docs/STATUS.md`: gates and server state. `docs/NEXT-STEPS.md`: the ordered queue (item 1 is next).
-3. `docs/GLOSSARY.md` (all project terms), `docs/DECISIONS.md` (D-01..D-31; do not reopen without new evidence), `docs/LESSONS.md` (every problem met,
+2. Read `docs/STATUS.md` and the first item in `docs/NEXT-STEPS.md`. **Next session starts with Duality on BERYL-150F (D-32).**
+   Follow `docs/src/pages/duality-beryl.html#session` one step at a time. Prepare the private profile transfer before requesting the link. BERYL-7C95 stays frozen.
+3. `docs/GLOSSARY.md` (all project terms), `docs/DECISIONS.md` (D-01..D-32, do not reopen without new evidence), `docs/LESSONS.md` (every problem met,
    its fix, the rule it left; read before building anything), `docs/FACTS.md` (dated facts; re-check what matters).
 4. `git log --oneline`: one commit per finished phase, newest last.
 5. Optional for the human view: `docs/index.html`, the handbook: every HTML document as a tab (Plan, VPN explained,

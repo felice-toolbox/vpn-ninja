@@ -34,8 +34,8 @@ Terms: [glossary](GLOSSARY.md).
 - AmneziaWG 1.5 and 2.0 are vulnerable to blocking; Amnezia recommends 3.1 for self-hosted; 2.0 and 3.1
   share one container (app cannot run both). Routers (Keenetic, OpenWrt, GL.iNet) do not support AWG 3.x.
   (https://docs.amnezia.org/documentation/instructions/new-amneziawg-selfhosted/)
-- Podkop: beta, needs OpenWrt 24.10+, URLTest auto-switch across VLESS links; URLTest does not accept
-  XHTTP. (https://github.com/itdoginfo/podkop; subscription helper:
+- Podkop: beta, needs OpenWrt 24.10+, URLTest auto-switch across VLESS links. XHTTP support depends
+  on the engine and version (see the 2026-12-16 test below). (https://github.com/itdoginfo/podkop; subscription helper:
   https://github.com/Naz1anmak/podkop-urltest-subscription)
 - RealiTLScanner authors advise not to scan from cloud servers (flag risk).
 - Podkop DNS (podkop.net/docs/dns and /docs/settings, read 2026-12-05): chain "PC - Dnsmasq 0.0.0.0:53 - Sing-box
@@ -116,7 +116,7 @@ Terms: [glossary](GLOSSARY.md).
   plain HTTP to Xray): Podkop 0.7.24 hands XHTTP links to podkop-engine's own `tools decode-link` (r11+; ours
   1.14.6-pdk-r30) and builds WebSocket itself; the engine reached Xray through the TLS front with XHTTP packet-up,
   XHTTP auto and WebSocket. So the alwaysdata XHTTP link (proven from Russia with Xray, 2026-12-10) can serve the
-  routers as one link (`router/podkop-set.sh` v1.1); Podkop's automatic switch-over (URLTest) still does not take XHTTP.
+  routers as one link (`router/podkop-set.sh` v1.1). This test covered single links only.
   Not proven: alwaysdata's own front passing WebSocket.
 
 - Podkop 0.7.24 (its source at tag 0.7.24, commit da8bd40, read 2026-12-11): `main.local_domain_lists` names plain files,
@@ -124,6 +124,13 @@ Terms: [glossary](GLOSSARY.md).
   rules (`usr/lib/rulesets.sh`), each line checked by `is_domain` (one label allowed, so `aws` is valid); maintained lists
   in `COMMUNITY_SERVICES` include youtube, russia_inside, cloudfront, discord, meta, telegram; `settings.routing_excluded_ips`
   excludes devices by their LAN address (commented in the shipped config). What router/podkop-lists.sh relies on.
+
+- Duality on an existing Podkop installation (2026-12-16, [offline results](../evidence/EVIDENCE-duality-config-20261216.txt)).
+  The [v1.0.0 installer](https://dualityvpn.io/router.sh) retrieves complete server links. It generates no local
+  VPN keys. With two synthetic VLESS profiles, the same Podkop 0.7.24 outbound generator produced identical
+  JSON in two isolated OpenWrt instances, one using the installer and one given only those links in URLTest.
+  The kit engine 1.14.6-r30 accepted WebSocket and XHTTP together in this group. This corrects the earlier blanket
+  XHTTP restriction. Live feed contents, connectivity and failover are unverified. [Configuration plan](src/pages/duality-beryl.html).
 
 ## Hardware
 
