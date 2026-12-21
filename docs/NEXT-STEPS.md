@@ -48,6 +48,11 @@ The remaining items retain their original reference numbers. The earlier
 [split routing and fallback plan](PLAN-FALLBACK-ROUTES.md) is separate. Its pending changes and
 Server B follow the Duality trial.
 
+**Next after the trial: a profiles wrapper for the BERYL routers** (user, 2026-12-21). One
+[profiles file](GLOSSARY.md#g-profiles) to switch providers and profiles while keeping split routing, and torrents
+only without the VPN. Proposal and four open decisions: [PLAN-BERYL-WRAPPER.md](PLAN-BERYL-WRAPPER.md). Nothing is
+built before the user approves it.
+
 0. **Split routing (D-30 and D-31)** passed with the expanded lists on BERYL-150F on 11 December.
    Keep the work laptop disconnected until its direct exclusion has been verified.
 0a. **Clients without Russian services in the VPN (D-30, L83)**: change V2RAYN-MACOS (no V4-Global) and PHONE to routing
