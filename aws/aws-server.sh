@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2154,SC2012,SC2018,SC2019  # parameters are set by p_def/p_complete (lib/params.sh); ls only lists
 # the tool's own folder names; instance names are ASCII (name check)
-# aws-server.sh v1.0 - VPN server instances on AWS EC2 with the plain AWS CLI (server D, D-35): create, start, stop,
+# aws-server.sh v1.1 - VPN server instances on AWS EC2 with the plain AWS CLI (server D, D-35): create, start, stop,
 # status, the firewall's address lists, delete one, or erase everything this tool ever made, in one command.
 #
 # Without --action it asks: a menu of the instances it knows and what to do. Each instance has its own folder,
-# aws/instances/<name>/ (git-ignored): state.env (region, type, the address lists), addresses.log (every public address
-# it had, with the time) and one evidence log per action. The keys come from aws/aws.env next to this script
+# aws/instances/server-<name>/ (git-ignored): ssh_config at the top; keys/ (the SSH key, its passphrase, known_hosts);
+# state/ (state.env: region, type, address lists, number; events.log; addresses.log: every public address it had);
+# logs/ (one evidence log per action, also the mac/ scripts' logs when given --log-dir .../logs). A folder from before
+# this layout is moved into it by the next action (v1.1; the Keychain entry follows the key's new path). The keys come from aws/aws.env next to this script
 # (KEY=VALUE, never sourced; template aws/aws.env.example; git-ignored).
 #
 # create    from a specification in aws/specs/<spec>.json (region, zone, instance type, Ubuntu release and arch, disk,
@@ -66,7 +68,8 @@ v_action() { case "$1" in create|start|stop|status|allow|delete|erase-all|list) 
   echo "  not valid: '$1' (one of: create start stop status allow delete erase-all list)" >&2; return 1; }
 menu() {   # no --action: list the instances, ask the action and the name until each is valid (VPN_ACTION / VPN_NAME)
   local n="" a=""
-  echo "Instances in $(p_value --instances-dir):" >&2; ls -1 "$(p_value --instances-dir)" 2>/dev/null | sed 's/^/  /' >&2 || true
+  echo "Instances in $(p_value --instances-dir):" >&2
+  for d in "$(p_value --instances-dir)"/*/; do [ -f "$d/state/state.env" ] || [ -f "$d/state.env" ] && echo "  $(basename "$d")" >&2; done
   local qa="Action (create, start, stop, status, allow, delete, erase-all, list): " qn="Instance name (e.g. D): "
   a=$(aws_ask "$qa") || exit 2; aws_fix a v_action "$qa"; export VPN_ACTION="$a"
   case "$a" in erase-all|list) return 0 ;; esac
@@ -87,9 +90,11 @@ aws_env_load "$envf" || exit 2
 command -v aws > /dev/null || { echo "error: the AWS CLI (aws) is not installed" >&2; exit 2; }
 # shellcheck source=aws/aws-server-steps.sh
 . "$here/aws-server-steps.sh"
+migrate_all() { local d f; for d in "$idir"/*/; do dir="${d%/}"; layout_migrate; done
+  for f in "$idir"/EVIDENCE-*; do [ -f "$f" ] && { mkdir -p "$idir/logs"; mv -f -- "$f" "$idir/logs/"; }; done; }
 case "$action" in
-  erase-all) do_erase_all ;;
-  list) do_list ;;
-  create) tag="server-$(printf '%s' "$name" | tr 'A-Z' 'a-z')"; dir="$idir/$tag"; choose_spec; do_create ;;
-  *) tag="server-$(printf '%s' "$name" | tr 'A-Z' 'a-z')"; dir="$idir/$tag"; "do_${action//-/_}" ;;
+  erase-all) migrate_all; do_erase_all ;;
+  list) migrate_all; do_list ;;
+  create) tag="server-$(printf '%s' "$name" | tr 'A-Z' 'a-z')"; dir="$idir/$tag"; layout_migrate; choose_spec; do_create ;;
+  *) tag="server-$(printf '%s' "$name" | tr 'A-Z' 'a-z')"; dir="$idir/$tag"; layout_migrate; "do_${action//-/_}" ;;
 esac

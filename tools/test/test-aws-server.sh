@@ -32,7 +32,7 @@ run() {   # EXPECTED-EXIT ARGS...: sets rc, out (stdout+stderr), logf (the newes
   local want="$1"; shift; rc=0
   AWS_STUB_DIR="${STATE:-$tmp/state}" PATH="$tmp/bin:$PATH" P_NONINTERACTIVE=1 bash "$root/aws/aws-server.sh" \
     --env "$tmp/aws.env" --instances-dir "$tmp/inst" "$@" > "$tmp/out" 2>&1 < /dev/null || rc=$?
-  out="$tmp/out"; logf=$(ls -t "$tmp"/inst/*/EVIDENCE-* "$tmp"/inst/EVIDENCE-* 2>/dev/null | head -n 1 || true)
+  out="$tmp/out"; logf=$(ls -t "$tmp"/inst/*/logs/EVIDENCE-* 2>/dev/null | head -n 1 || true)
   [ "$rc" -eq "$want" ] || echo "     (exit $rc, wanted $want: $(tail -n 3 "$out" | tr '\n' ' '))"
 }
 calls() { grep -c -E "$1" "$tmp/state/calls" 2>/dev/null || true; }
@@ -68,11 +68,11 @@ os.makedirs(f"{t}/specs-plain", exist_ok=True); json.dump(s, open(f"{t}/specs-pl
 PY
 run 2 "${create[@]}" --specs-dir "$tmp/specs-plain"; check "a spec with an unencrypted disk: exit 2" '[ "$rc" = 2 ] && grep -q "diskEncrypted: must be true" "$out"'
 mkdir -p "$tmp/state4"; STATE="$tmp/state4" STUB_UNENCRYPTED=1 run 1 --action create --name G --ssh-from 203.0.113.7/32 --yes
-check "AWS reports the disk unencrypted: FAILED, said plainly" '[ "$rc" = 1 ] && grep -q "is NOT encrypted" "$out" && grep -q "^DISK_ENCRYPTED=no$" "$tmp/inst/server-g/state.env"'
+check "AWS reports the disk unencrypted: FAILED, said plainly" '[ "$rc" = 1 ] && grep -q "is NOT encrypted" "$out" && grep -q "^DISK_ENCRYPTED=no$" "$tmp/inst/server-g/state/state.env"'
 run 2 "${create[@]}" --specs-dir "$tmp/specs-bad"; check "a spec with an unknown key: exit 2, the key named" '[ "$rc" = 2 ] && grep -q "unknown key(s) instanceTyp" "$out"'
 run 2 "${create[@]}" --specs-dir "$tmp/specs2" --spec missing; check "a spec that does not exist: exit 2" '[ "$rc" = 2 ] && grep -q "no specification .missing" "$out"'
 STATE="$tmp/state2" run 0 --action create --name E --ssh-from 203.0.113.7/32 --allow "203.0.113.7/32" --yes --specs-dir "$tmp/specs2" --spec frankfurt-nano
-check "--spec picks the second spec: its region, zone, type, disk and ports" '[ "$rc" = 0 ] && grep -q "availability-zone eu-central-1b" "$tmp/state2/calls" && grep run-instances "$tmp/state2/calls" | grep -q -- "--instance-type t3.nano" && grep run-instances "$tmp/state2/calls" | grep -q "VolumeSize=12" && ! grep -q "^8443 " "$tmp/state2/rules" && grep -q "^SPEC=frankfurt-nano$" "$tmp/inst/server-e/state.env" && grep -q "^REGION=eu-central-1$" "$tmp/inst/server-e/state.env"'
+check "--spec picks the second spec: its region, zone, type, disk and ports" '[ "$rc" = 0 ] && grep -q "availability-zone eu-central-1b" "$tmp/state2/calls" && grep run-instances "$tmp/state2/calls" | grep -q -- "--instance-type t3.nano" && grep run-instances "$tmp/state2/calls" | grep -q "VolumeSize=12" && ! grep -q "^8443 " "$tmp/state2/rules" && grep -q "^SPEC=frankfurt-nano$" "$tmp/inst/server-e/state/state.env" && grep -q "^REGION=eu-central-1$" "$tmp/inst/server-e/state/state.env"'
 STATE="$tmp/state2" run 1 --action create --name E --ssh-from 203.0.113.7/32 --yes --specs-dir "$tmp/specs2" --spec stockholm-t3micro
 check "another spec for an existing server: REFUSED" '[ "$rc" = 1 ] && grep -q "REFUSED (server E was made from spec frankfurt-nano" "$out"'
 STATE="$tmp/state2" run 0 --action delete --name E --yes; check "server E deleted" '[ "$rc" = 0 ]'
@@ -81,6 +81,7 @@ run 1 --action start --name X; check "an unknown server: UNKNOWN SERVER" '[ "$rc
 mkdir -p "$tmp/state3"; printf '%s\n' creat create "bad name!" F 203.0.113.7/32 203.0.113.7/32 9 1 maybe y > "$tmp/answers"
 STATE="$tmp/state3" AWS_FORCE_TTY=1 AWS_TTY_IN="$tmp/answers" run 0 --ssh-from 203.0.113.7 --allow "x"
 check "terminal: wrong action, name, addresses, spec number and y/n each asked again, then CREATED" '[ "$rc" = 0 ] && grep -q "^Status:     CREATED (server F" "$out" && [ "$(grep -c "not valid" "$out")" = 5 ] && grep -q "answer y or n" "$out"'
+check "terminal: the log shows the corrected values, not the first wrong ones" 'f=$(ls -t "$tmp"/inst/server-f/logs/EVIDENCE-aws-create-* | head -n 1); grep -q "^Values used: --ssh-from=203.0.113.7/32 --allow=203.0.113.7/32$" "$f"'
 check "terminal: no message before the first answer" '! head -n 3 "$out" | grep -q "not valid"'
 printf 'creat\n' > "$tmp/answers"
 STATE="$tmp/state3" AWS_FORCE_TTY=1 AWS_TTY_IN="$tmp/answers" run 2 --ssh-from 203.0.113.7/32
@@ -99,21 +100,25 @@ check "create: VPC, gateway, subnet, routes, group, key, instance made" '[ "$(ca
 check "create: the instance is launched last" '[ "$(tail -n 4 "$tmp/state/calls" | grep -c run-instances)" = 1 ] || [ "$(grep -n run-instances "$tmp/state/calls" | cut -d: -f1)" -gt "$(grep -n import-key-pair "$tmp/state/calls" | cut -d: -f1)" ]'
 check "create: SSH from two addresses, 443 and 8443 from two each" '[ "$(grep -c "^22 " "$tmp/state/rules")" = 2 ] && grep -q "^22 198.51.100.9/32" "$tmp/state/rules" && [ "$(grep -c -E "^(443|8443) " "$tmp/state/rules")" = 4 ]'
 D="$tmp/inst/server-d"
-check "create: own key made in the folder, private part 600, folder 700, the .pub imported" '[ -f "$D/id_ed25519" ] && [ "$(stat -f %Lp "$D/id_ed25519" 2>/dev/null || stat -c %a "$D/id_ed25519")" = 600 ] && [ "$(stat -f %Lp "$D" 2>/dev/null || stat -c %a "$D")" = 700 ] && grep import-key-pair "$tmp/state/calls" | grep -q "fileb://$D/id_ed25519.pub"'
+check "create: own key made in the folder, private part 600, folder 700, the .pub imported" '[ -f "$D/keys/id_ed25519" ] && [ "$(stat -f %Lp "$D/keys/id_ed25519" 2>/dev/null || stat -c %a "$D/keys/id_ed25519")" = 600 ] && [ "$(stat -f %Lp "$D" 2>/dev/null || stat -c %a "$D")" = 700 ] && [ "$(stat -f %Lp "$D/keys" 2>/dev/null || stat -c %a "$D/keys")" = 700 ] && grep import-key-pair "$tmp/state/calls" | grep -q "fileb://$D/keys/id_ed25519.pub"'
 check "create: no private key in the log" '! grep -q "PRIVATE KEY" "$logf"'
-check "create: ssh_config on the address, root, own key, host key pinned to the name" 'grep -q "HostName 198.51.100.10" "$D/ssh_config" && grep -q "User root" "$D/ssh_config" && grep -q "HostKeyAlias server-d" "$D/ssh_config" && grep -q "IdentityFile $D/id_ed25519" "$D/ssh_config"'
+check "create: ssh_config on the address, root, own key, host key pinned to the name" 'grep -q "HostName 198.51.100.10" "$D/ssh_config" && grep -q "User root" "$D/ssh_config" && grep -q "HostKeyAlias server-d" "$D/ssh_config" && grep -q "IdentityFile $D/keys/id_ed25519" "$D/ssh_config"'
 check "create: root may log in with the key (cloud-init disable_root false)" 'grep -A 2 run-instances "$tmp/state/calls" | grep -q "^disable_root: false"'
-check "create: the key is encrypted; the folder passphrase (600, 40 characters) opens it" '! ssh-keygen -y -P "" -f "$D/id_ed25519" > /dev/null 2>&1 && ssh-keygen -y -P "$(cat "$D/passphrase")" -f "$D/id_ed25519" > /dev/null 2>&1 && [ "$(stat -f %Lp "$D/passphrase" 2>/dev/null || stat -c %a "$D/passphrase")" = 600 ] && [ "$(tr -d "\n" < "$D/passphrase" | wc -c | tr -d " ")" = 40 ]'
-check "create: the passphrase went to the Keychain via ssh-add, the helper removed" 'grep -q -- "--apple-use-keychain $D/id_ed25519" "$tmp/ssh-add.calls" && cmp -s "$tmp/ssh-add.got" "$D/passphrase" && ! ls "$D"/.askpass.* > /dev/null 2>&1 && grep -q " keychain-added" "$D/events.log"'
+check "create: the key is encrypted; the folder passphrase (600, 40 characters) opens it" '! ssh-keygen -y -P "" -f "$D/keys/id_ed25519" > /dev/null 2>&1 && ssh-keygen -y -P "$(cat "$D/keys/passphrase")" -f "$D/keys/id_ed25519" > /dev/null 2>&1 && [ "$(stat -f %Lp "$D/keys/passphrase" 2>/dev/null || stat -c %a "$D/keys/passphrase")" = 600 ] && [ "$(tr -d "\n" < "$D/keys/passphrase" | wc -c | tr -d " ")" = 40 ]'
+check "create: the passphrase went to the Keychain via ssh-add, the helper removed" 'grep -q -- "--apple-use-keychain $D/keys/id_ed25519" "$tmp/ssh-add.calls" && cmp -s "$tmp/ssh-add.got" "$D/keys/passphrase" && ! ls "$D"/keys/.askpass.* > /dev/null 2>&1 && grep -q " keychain-added" "$D/state/events.log"'
 check "create: ssh uses the Keychain (ssh_config)" 'grep -q "UseKeychain yes" "$D/ssh_config" && grep -q "IgnoreUnknown UseKeychain" "$D/ssh_config"'
-check "create: the passphrase never in the log" '! grep -q -F "$(cat "$D/passphrase")" "$logf"'
-check "create: the disk encrypted, asked and read back" 'grep run-instances "$tmp/state/calls" | grep -q "Encrypted=true" && grep -q "disk       encrypted" "$out" && grep -q "^DISK_ENCRYPTED=yes$" "$D/state.env"'
+check "create: the passphrase never in the log" '! grep -q -F "$(cat "$D/keys/passphrase")" "$logf"'
+check "create: the disk encrypted, asked and read back" 'grep run-instances "$tmp/state/calls" | grep -q "Encrypted=true" && grep -q "disk       encrypted" "$out" && grep -q "^DISK_ENCRYPTED=yes$" "$D/state/state.env"'
 check "create: login test named in the next steps" 'grep -q "mac/login-test.sh --name D" "$out"'
 check "create: AWS sees no internal name (tags, names, descriptions, key name)" '! sed -e "s#fileb://[^ ]*##" -e "s#/aws/service/canonical/ubuntu/server/##" "$tmp/state/calls" | grep -q -i -E "vpn|ninja|server" && grep -q -E "Tags=\[\{Key=nin,Value=nin-[0-9]+\},\{Key=Name,Value=nin-[0-9]+-vpc\}\]" "$tmp/state/calls"'
-check "create: the uploaded public key says only its number" '[ "$(cut -d" " -f3 "$D/id_ed25519.pub")" = "$(sed -n "s/^NIN=//p" "$D/state.env")" ]'
-check "create: numbers are unique across instances" '[ "$(cat "$tmp"/inst/*/state.env | grep -c "^NIN=nin-[0-9][0-9]*$")" = "$(cat "$tmp"/inst/*/state.env | grep "^NIN=" | sort -u | wc -l | tr -d " ")" ]'
-check "create: lifecycle markers" 'grep -q " key-made" "$D/events.log" && grep -q " created i-0aa spec=stockholm-t3micro" "$D/events.log" && grep -q "^STATUS=active$" "$D/state.env"'
-check "create: state.env and the address recorded" 'grep -q "^REGION=eu-north-1$" "$tmp/inst/server-d/state.env" && grep -q " 198.51.100.10$" "$tmp/inst/server-d/addresses.log"'
+check "create: the uploaded public key says only its number" '[ "$(cut -d" " -f3 "$D/keys/id_ed25519.pub")" = "$(sed -n "s/^NIN=//p" "$D/state/state.env")" ]'
+check "create: numbers are unique across instances" '[ "$(cat "$tmp"/inst/*/state/state.env | grep -c "^NIN=nin-[0-9][0-9]*$")" = "$(cat "$tmp"/inst/*/state/state.env | grep "^NIN=" | sort -u | wc -l | tr -d " ")" ]'
+check "create: the disk's KMS key shown without the account number" '! grep -q "000000000000" "$logf" && grep -q "kms:eu-north-1:...0000:key/" "$logf"'
+check "layout: keys, state and logs in their own folders, nothing else at the top but ssh_config" '[ "$(cd "$D" && ls -A | sort | tr "\n" " ")" = "keys logs ssh_config state " ] && ls "$D"/logs/EVIDENCE-aws-create-* > /dev/null && [ -f "$D/state/state.env" ] && [ -f "$D/keys/passphrase" ]'
+check "layout: ssh_config points into keys/" 'grep -q "IdentityFile $D/keys/id_ed25519" "$D/ssh_config" && grep -q "UserKnownHostsFile $D/keys/known_hosts" "$D/ssh_config"'
+check "layout: the next steps name the keys/ and logs/ paths" 'grep -q -- "--key $D/keys/id_ed25519 --known-hosts $D/keys/known_hosts --log-dir $D/logs" "$out"'
+check "create: lifecycle markers" 'grep -q " key-made" "$D/state/events.log" && grep -q " created i-0aa spec=stockholm-t3micro" "$D/state/events.log" && grep -q "^STATUS=active$" "$D/state/state.env"'
+check "create: state.env and the address recorded" 'grep -q "^REGION=eu-north-1$" "$tmp/inst/server-d/state/state.env" && grep -q " 198.51.100.10$" "$tmp/inst/server-d/state/addresses.log"'
 check "create: account masked, no key in the log" 'grep -q "account ...9012" "$logf" && ! grep -q -E "123456789012|AKIAEXAMPLE|secretSECRET" "$logf"'
 check "create: t3.micro, 10 GiB gp3, Ubuntu image, stop on shutdown" 'grep run-instances "$tmp/state/calls" | grep -q -- "--instance-type t3.micro" && grep run-instances "$tmp/state/calls" | grep -q "VolumeSize=10,VolumeType=gp3" && grep -q "ubuntu/server/24.04/stable/current/amd64" "$tmp/state/calls" && grep run-instances "$tmp/state/calls" | grep -q "shutdown-behavior stop"'
 
@@ -123,28 +128,35 @@ check "create again: nothing made" '[ "$rc" = 0 ] && [ "$(calls " create-vpc| cr
 
 reset_calls; run 0 --action allow --name D --allow "203.0.113.7/32 192.0.2.0/24"
 check "allow: one added, one removed on each VPN port" '[ "$rc" = 0 ] && [ "$(calls authorize-)" = 2 ] && [ "$(calls revoke-)" = 2 ] && ! grep -q "198.51.100.0/24" "$tmp/state/rules" && [ "$(grep -c "192.0.2.0/24" "$tmp/state/rules")" = 2 ]'
-check "allow: SSH rule kept, list saved" 'grep -q "^22 203.0.113.7/32" "$tmp/state/rules" && grep -q "^ALLOW=203.0.113.7/32 192.0.2.0/24$" "$tmp/inst/server-d/state.env"'
+check "allow: SSH rule kept, list saved" 'grep -q "^22 203.0.113.7/32" "$tmp/state/rules" && grep -q "^ALLOW=203.0.113.7/32 192.0.2.0/24$" "$tmp/inst/server-d/state/state.env"'
 
 run 0 --action stop --name D; check "stop: STOPPED" '[ "$rc" = 0 ] && grep -q "^Status:     STOPPED" "$out"'
 run 0 --action start --name D
-check "stop/start: markers, ssh_config follows the new address" 'grep -q " stopped$" "$D/events.log" && grep -q " started 198.51.100.11$" "$D/events.log" && grep -q "HostName 198.51.100.11" "$D/ssh_config"'
-check "start: new address, logged, router command shown" '[ "$rc" = 0 ] && grep -q "NEW ADDRESS (was 198.51.100.10)" "$out" && grep -q -- "--replace 198.51.100.11" "$out" && [ "$(wc -l < "$tmp/inst/server-d/addresses.log")" -eq 2 ]'
+check "stop/start: markers, ssh_config follows the new address" 'grep -q " stopped$" "$D/state/events.log" && grep -q " started 198.51.100.11$" "$D/state/events.log" && grep -q "HostName 198.51.100.11" "$D/ssh_config"'
+check "start: new address, logged, router command shown" '[ "$rc" = 0 ] && grep -q "NEW ADDRESS (was 198.51.100.10)" "$out" && grep -q -- "--replace 198.51.100.11" "$out" && [ "$(wc -l < "$tmp/inst/server-d/state/addresses.log")" -eq 2 ]'
 run 0 --action status --name D; check "status: SHOWN with state and rules" '[ "$rc" = 0 ] && grep -q "running" "$out" && grep -q "rule 443" "$out"'
 
+# A folder from before the layout (everything at one level, as server D1 had) is moved into place by the next action.
+M="$tmp/inst/server-d"; for f in keys/id_ed25519 keys/id_ed25519.pub keys/passphrase state/state.env state/events.log state/addresses.log; do [ -f "$M/$f" ] && mv "$M/$f" "$M/"; done
+mv "$M"/logs/EVIDENCE-* "$M/"; rmdir "$M/keys" "$M/state" "$M/logs"; touch "$M/known_hosts" "$M/EVIDENCE-login-D-20261222-000000.txt"; : > "$tmp/ssh-add.calls"
+run 0 --action status --name D
+check "migration: a flat folder is moved into keys/, state/, logs/" '[ "$rc" = 0 ] && [ "$(cd "$M" && ls -A | sort | tr "\n" " ")" = "keys logs ssh_config state " ] && [ -f "$M/keys/id_ed25519" ] && [ -f "$M/keys/known_hosts" ] && [ -f "$M/state/state.env" ] && [ -f "$M/logs/EVIDENCE-login-D-20261222-000000.txt" ] && grep -q " layout-migrated" "$M/state/events.log"'
+check "migration: the Keychain entry moves with the key (old path removed, new path added)" 'grep -q -- "--apple-use-keychain -d $M/id_ed25519" "$tmp/ssh-add.calls" && grep -q -- "--apple-use-keychain $M/keys/id_ed25519$" "$tmp/ssh-add.calls" && grep -q "IdentityFile $M/keys/id_ed25519" "$M/ssh_config"'
+run 0 --action status --name D; check "migration: a second run changes nothing" '[ "$(grep -c " layout-migrated" "$M/state/events.log")" = 1 ]'
 reset_calls; run 0 --action delete --name D --yes
 check "delete: DELETED, nothing left" '[ "$rc" = 0 ] && grep -q "^Status:     DELETED" "$out" && [ ! -f "$tmp/state/vpc" ] && [ ! -f "$tmp/state/sg" ] && [ ! -f "$tmp/state/igw" ] && [ ! -f "$tmp/state/key" ]'
 at() { grep -n -- "ec2 $1" "$tmp/state/calls" | head -n 1 | cut -d: -f1; }
 check "delete: terminated before the group, detached before the gateway, subnet before the VPC" '[ "$(at terminate-instances)" -lt "$(at delete-security-group)" ] && [ "$(at detach-internet-gateway)" -lt "$(at delete-internet-gateway)" ] && [ "$(at delete-subnet)" -lt "$(at delete-vpc)" ]'
-check "delete: the key out of the Keychain, the passphrase file gone" 'grep -q -- "--apple-use-keychain -d $D/id_ed25519" "$tmp/ssh-add.calls" && [ ! -e "$D/passphrase" ]'
-check "delete: the folder stays as the record, without the key" '[ -f "$D/addresses.log" ] && [ ! -e "$D/id_ed25519" ] && [ ! -e "$D/id_ed25519.pub" ] && [ ! -e "$D/ssh_config" ] && grep -q " deleted$" "$D/events.log" && grep -q "^STATUS=deleted$" "$D/state.env"'
-mv "$D/state.env" "$D/state.env.keep"; echo vpn-server-d > "$tmp/state/key"   # a key pair left in AWS
+check "delete: the key out of the Keychain, the passphrase file gone" 'grep -q -- "--apple-use-keychain -d $D/keys/id_ed25519" "$tmp/ssh-add.calls" && [ ! -e "$D/keys/passphrase" ]'
+check "delete: the folder stays as the record, without the key" '[ -f "$D/state/addresses.log" ] && [ ! -e "$D/keys/id_ed25519" ] && [ ! -e "$D/keys/id_ed25519.pub" ] && [ ! -e "$D/ssh_config" ] && grep -q " deleted$" "$D/state/events.log" && grep -q "^STATUS=deleted$" "$D/state/state.env"'
+mv "$D/state/state.env" "$D/state/state.env.keep"; echo vpn-server-d > "$tmp/state/key"   # a key pair left in AWS
 run 1 "${create[@]}"; check "a key pair in AWS without its private key here: REFUSED" '[ "$rc" = 1 ] && grep -q "REFUSED (the key pair nin-[0-9]* is in AWS, but its private key" "$out"'
-rm -f "$tmp/state/key" "$tmp/state/vpc" "$tmp/state/igw" "$tmp/state/igw-att" "$tmp/state/subnet" "$tmp/state/rtb" "$tmp/state/assoc" "$tmp/state/route" "$tmp/state/sg" "$tmp/state/rules"; mv "$D/state.env.keep" "$D/state.env"
+rm -f "$tmp/state/key" "$tmp/state/vpc" "$tmp/state/igw" "$tmp/state/igw-att" "$tmp/state/subnet" "$tmp/state/rtb" "$tmp/state/assoc" "$tmp/state/route" "$tmp/state/sg" "$tmp/state/rules"; mv "$D/state/state.env.keep" "$D/state/state.env"
 
 rm -f "$tmp/state/inst" "$tmp/state/state" "$tmp/state/ip-n"; run 0 "${create[@]}"
 run 1 --action erase-all; check "erase-all without ERASE: NOT CONFIRMED, nothing deleted" '[ "$rc" = 1 ] && [ -f "$tmp/state/vpc" ]'
 run 0 --action erase-all --confirm ERASE
-check "erase-all: ERASED, nothing left, local key gone too" '[ "$rc" = 0 ] && grep -q "^Status:     ERASED" "$out" && [ ! -f "$tmp/state/vpc" ] && [ ! -f "$tmp/state/key" ] && [ "$(cat "$tmp/state/state")" = terminated ] && [ ! -e "$D/id_ed25519" ] && grep -q " erased$" "$D/events.log"'
+check "erase-all: ERASED, nothing left, local key gone too" '[ "$rc" = 0 ] && grep -q "^Status:     ERASED" "$out" && [ ! -f "$tmp/state/vpc" ] && [ ! -f "$tmp/state/key" ] && [ "$(cat "$tmp/state/state")" = terminated ] && [ ! -e "$D/keys/id_ed25519" ] && grep -q " erased$" "$D/state/events.log"'
 run 0 --action erase-all --confirm ERASE; check "erase-all again: NOTHING TO ERASE" 'grep -q "NOTHING TO ERASE" "$out"'
 ! grep -q "aws-stub: unknown call" "$tmp/out" && ok "no unknown AWS call" || bad "an unknown AWS call"
 

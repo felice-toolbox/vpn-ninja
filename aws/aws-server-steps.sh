@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# aws-server-steps.sh v1.0 - the actions of aws/aws-server.sh (sourced by it, not run): create, start, stop, status,
+# aws-server-steps.sh v1.1 - the actions of aws/aws-server.sh (sourced by it, not run): create, start, stop, status,
 # allow, delete, erase-all. Every AWS call goes through awsc (lib-aws.sh) with the region set per instance.
 # No test of its own: covered by tools/test/test-aws-server.sh (stub aws).
 # shellcheck disable=SC2154,SC2015,SC2016  # name, tag, dir, region, ... are set by aws/aws-server.sh; in A && echo || B the
 # echo never fails; the backticks are JMESPath literals for the AWS CLI, not shell
 
 begin() {   # LOGDIR: one evidence log per action, in the instance's folder (erase-all: the instances folder)
-  mkdir -p "$1" || { echo "error: cannot create $1" >&2; exit 2; }
-  log="$1/EVIDENCE-aws-$action-$(date -u +%Y%m%d-%H%M%S).txt"
+  mkdir -p "$1/logs" || { echo "error: cannot create $1/logs" >&2; exit 2; }
+  log="$1/logs/EVIDENCE-aws-$action-$(date -u +%Y%m%d-%H%M%S).txt"
   exec > >(tee "$log") 2>&1
   echo "==== EVIDENCE ===="
   echo "Script:     aws/aws-server.sh v1.0  ($action${name:+, server $name})"
   echo "Time:       $(date -u +%Y-%m-%dT%H:%M:%SZ) UTC"
   echo "$P_SUMMARY"
+  case "$action" in create|allow) echo "Values used: --ssh-from=$ssh_from --allow=$allow" ;; esac   # after any re-asking
 }
 end() { echo; echo "Status:     $1"; echo "==== END ===="; echo "LOG: $log"; exit "$2"; }
 fail() { echo "  FAILED: $*"; end "FAILED ($1)" 1; }
@@ -28,19 +29,20 @@ ask_yes() {   # QUESTION -> 0 when confirmed: --yes, or y on the terminal
   done
 }
 state_get() {   # KEY -> its value in state.env (KEY=VALUE lines, never sourced)
-  [ -f "$dir/state.env" ] && sed -n "s/^$1=//p" "$dir/state.env" | tail -n 1
+  [ -f "$dir/state/state.env" ] && sed -n "s/^$1=//p" "$dir/state/state.env" | tail -n 1
 }
 state_put() {   # KEY=VALUE... -> state.env, replaced whole (a temporary file moved over it)
-  local t="$dir/state.env.new.$$" kv k
-  [ -f "$dir/state.env" ] && cp "$dir/state.env" "$t" || : > "$t"
+  local t="$dir/state/state.env.new.$$" kv k
+  mkdir -p "$dir/state" || fail "create $dir/state"
+  [ -f "$dir/state/state.env" ] && cp "$dir/state/state.env" "$t" || : > "$t"
   for kv in "$@"; do k="${kv%%=*}"; grep -v "^$k=" "$t" > "$t.2" || true; echo "$kv" >> "$t.2"; mv -f "$t.2" "$t"; done
-  mv -f "$t" "$dir/state.env"
+  mv -f "$t" "$dir/state/state.env"
 }
 use_region() {   # the region and, but for create, the instance's number (what AWS knows it by)
   AWS_REGION="$(state_get REGION)"; AWS_REGION="${AWS_REGION:-${SPEC_REGION:-}}"
-  [ -n "$AWS_REGION" ] || end "UNKNOWN SERVER ($name: no $dir/state.env; create it first)" 1
+  [ -n "$AWS_REGION" ] || end "UNKNOWN SERVER ($name: no $dir/state/state.env; create it first)" 1
   nin="$(state_get NIN)"
-  [ "$action" = create ] || [ -n "$nin" ] || end "UNKNOWN SERVER ($name: no number in $dir/state.env)" 1
+  [ "$action" = create ] || [ -n "$nin" ] || end "UNKNOWN SERVER ($name: no number in $dir/state/state.env)" 1
 }
 vpn_ports() { local p; p="$(state_get VPN_PORTS)"; printf '%s' "${p:-$AWS_VPN_PORTS}"; }
 ssh_port() { local p; p="$(state_get SSH_PORT)"; printf '%s' "${p:-22}"; }
@@ -69,7 +71,7 @@ tagspec() { echo "ResourceType=$1,Tags=[{Key=$AWS_NIN_KEY,Value=$nin},{Key=Name,
 nin_assign() {   # the instance's number: kept while it lives; a new one (also after delete) is 1 + the highest ever used
   nin="$(state_get NIN)"; [ -n "$nin" ] && [ "$(state_get STATUS)" != deleted ] && return 0
   local top=0 n f
-  for f in "$idir"/*/state.env; do [ -f "$f" ] || continue; n=$(sed -n 's/^NIN=nin-//p' "$f" | tail -n 1); [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -gt "$top" ] && top="$n"; done
+  for f in "$idir"/*/state/state.env; do [ -f "$f" ] || continue; n=$(sed -n 's/^NIN=nin-//p' "$f" | tail -n 1); [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -gt "$top" ] && top="$n"; done
   nin="nin-$((top + 1))"
 }
 one() { local v; v=$(awsc "$@" --output text) || return 1; [ "$v" = None ] && v=""; printf '%s' "${v%%[[:space:]]*}"; }
@@ -78,25 +80,25 @@ account() {
   local a; a=$(awsc sts get-caller-identity --query Account --output text 2>&1) || fail "the keys in aws.env are not accepted: $a"
   echo "  account ...${a: -4} (a personal account: never the employer's)"
 }
-event() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $*" >> "$dir/events.log"; }   # the lifecycle markers
+event() { mkdir -p "$dir/state"; echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $*" >> "$dir/state/events.log"; }   # the lifecycle markers
 key_make() {   # the instance's own SSH key, encrypted with a random passphrase (folder copy + Keychain); AWS gets the .pub
   local pp
-  chmod 700 "$dir"
-  if [ -f "$dir/id_ed25519" ]; then echo "  key        exists on disk ($dir/id_ed25519)"; return 0; fi
+  mkdir -p "$dir/keys" && chmod 700 "$dir" "$dir/keys" || fail "create $dir/keys"
+  if [ -f "$dir/keys/id_ed25519" ]; then echo "  key        exists on disk ($dir/keys/id_ed25519)"; return 0; fi
   pp=$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom 2>/dev/null | head -c 40)
   [ "${#pp}" = 40 ] || fail "make a passphrase"
-  ( umask 077; printf '%s\n' "$pp" > "$dir/passphrase" ) || fail "store the passphrase"
-  ssh-keygen -q -t ed25519 -N "$pp" -C "$nin" -f "$dir/id_ed25519" || fail "make the SSH key"
-  chmod 600 "$dir/id_ed25519"; event key-made
-  echo "  key        made $dir/id_ed25519, encrypted; its passphrase: $dir/passphrase (600, for recovery)"
+  ( umask 077; printf '%s\n' "$pp" > "$dir/keys/passphrase" ) || fail "store the passphrase"
+  ssh-keygen -q -t ed25519 -N "$pp" -C "$nin" -f "$dir/keys/id_ed25519" || fail "make the SSH key"
+  chmod 600 "$dir/keys/id_ed25519"; event key-made
+  echo "  key        made $dir/keys/id_ed25519, encrypted; its passphrase: $dir/keys/passphrase (600, for recovery)"
   keychain_add
 }
 keychain_add() {   # the key into ssh-agent and its passphrase into the macOS Keychain, read from the folder copy
-  local ap="$dir/.askpass.$$"
-  printf '#!/bin/sh\ncat "%s"\n' "$dir/passphrase" > "$ap" && chmod 700 "$ap"
-  if SSH_ASKPASS="$ap" SSH_ASKPASS_REQUIRE=force DISPLAY="${DISPLAY:-:0}" ssh-add --apple-use-keychain "$dir/id_ed25519" < /dev/null > /dev/null 2>&1; then
+  local ap="$dir/keys/.askpass.$$"
+  printf '#!/bin/sh\ncat "%s"\n' "$dir/keys/passphrase" > "$ap" && chmod 700 "$ap"
+  if SSH_ASKPASS="$ap" SSH_ASKPASS_REQUIRE=force DISPLAY="${DISPLAY:-:0}" ssh-add --apple-use-keychain "$dir/keys/id_ed25519" < /dev/null > /dev/null 2>&1; then
     event keychain-added; echo "  keychain   passphrase stored (ssh and the scripts use the key without asking)"
-  else echo "  WARNING: the Keychain did not take the passphrase; ssh will ask for it (it is in $dir/passphrase)"; fi
+  else echo "  WARNING: the Keychain did not take the passphrase; ssh will ask for it (it is in $dir/keys/passphrase)"; fi
   rm -f -- "$ap"
 }
 ssh_config_write() {   # IP: an ssh_config on the current address; the host key pinned to the name, not the address
@@ -107,9 +109,9 @@ Host $tag
   HostName $1
   User root
   Port $(ssh_port)
-  IdentityFile $dir/id_ed25519
+  IdentityFile $dir/keys/id_ed25519
   IdentitiesOnly yes
-  UserKnownHostsFile $dir/known_hosts
+  UserKnownHostsFile $dir/keys/known_hosts
   HostKeyAlias $tag
   IgnoreUnknown UseKeychain
   UseKeychain yes
@@ -117,18 +119,34 @@ Host $tag
 CFG
   mv -f "$t" "$dir/ssh_config"
 }
+layout_migrate() {   # a folder from before the layout (all files at one level) moved into keys/, state/, logs/; once
+  local f moved=0
+  [ -d "$dir" ] || return 0
+  for f in state.env events.log addresses.log; do [ -f "$dir/$f" ] && { mkdir -p "$dir/state"; mv -f -- "$dir/$f" "$dir/state/$f"; moved=1; }; done
+  if [ -f "$dir/id_ed25519" ]; then   # the Keychain knows the passphrase by the key's path: remove it there, add it again
+    ssh-add --apple-use-keychain -d "$dir/id_ed25519" > /dev/null 2>&1 || true   # never added: nothing to remove
+    mkdir -p "$dir/keys" && chmod 700 "$dir/keys"
+    for f in id_ed25519 id_ed25519.pub passphrase; do [ -f "$dir/$f" ] && mv -f -- "$dir/$f" "$dir/keys/$f"; done
+    [ -f "$dir/keys/passphrase" ] && keychain_add > /dev/null; moved=1
+  fi
+  [ -f "$dir/known_hosts" ] && { mkdir -p "$dir/keys"; mv -f -- "$dir/known_hosts" "$dir/keys/known_hosts"; moved=1; }
+  for f in "$dir"/EVIDENCE-*; do [ -f "$f" ] && { mkdir -p "$dir/logs"; mv -f -- "$f" "$dir/logs/"; moved=1; }; done
+  [ "$moved" = 1 ] || return 0
+  [ ! -f "$dir/ssh_config" ] || ssh_config_write "$(tail -n 1 "$dir/state/addresses.log" 2>/dev/null | awk '{print $2}')"
+  event layout-migrated; echo "  $dir: moved into keys/, state/ and logs/" >&2
+}
 key_forget() {   # the key out of the agent and the Keychain, then its files (with the instance: the user, 2026-12-22)
-  [ ! -f "$dir/id_ed25519" ] || { ssh-add --apple-use-keychain -d "$dir/id_ed25519" > /dev/null 2>&1 || true; event keychain-removed; }   # not added: nothing to remove
-  rm -f -- "$dir/id_ed25519" "$dir/id_ed25519.pub" "$dir/passphrase" "$dir/ssh_config" "$dir/known_hosts"
+  [ ! -f "$dir/keys/id_ed25519" ] || { ssh-add --apple-use-keychain -d "$dir/keys/id_ed25519" > /dev/null 2>&1 || true; event keychain-removed; }   # not added: nothing to remove
+  rm -f -- "$dir/keys/id_ed25519" "$dir/keys/id_ed25519.pub" "$dir/keys/passphrase" "$dir/ssh_config" "$dir/keys/known_hosts"
   echo "  key files removed from $dir"
 }
 record_address() {   # -> prints the public address, appends it to addresses.log when new, keeps ssh_config on it
   local ip last; ip=$(one ec2 describe-instances --instance-ids "$1" --query 'Reservations[0].Instances[0].PublicIpAddress') || fail "read the address"
   echo "  public address: ${ip:-none}"
   [ -n "$ip" ] || return 0
-  last=$(tail -n 1 "$dir/addresses.log" 2>/dev/null | awk '{print $2}')
-  [ "$ip" = "$last" ] || echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $ip" >> "$dir/addresses.log"
-  [ ! -f "$dir/id_ed25519" ] || ssh_config_write "$ip"
+  last=$(tail -n 1 "$dir/state/addresses.log" 2>/dev/null | awk '{print $2}')
+  [ "$ip" = "$last" ] || echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $ip" >> "$dir/state/addresses.log"
+  [ ! -f "$dir/keys/id_ed25519" ] || ssh_config_write "$ip"
   if [ -n "$last" ] && [ "$ip" != "$last" ]; then
     echo "  NEW ADDRESS (was $last). Each router:"
     echo "    bash mac/run-on-router.sh --router 10.77.0.1 --script router/podkop-host.sh -- --replace $ip"
@@ -179,11 +197,11 @@ create_rest() {
   aws_ports_reconcile "$sg" "$SPEC_VPN_PORTS" "$allow" 1 || fail "the VPN port rules"
   sec "SSH key"
   if [ -n "$(one ec2 describe-key-pairs --filters "$(filt)" --query 'KeyPairs[].KeyName' 2>/dev/null)" ]; then
-    [ -f "$dir/id_ed25519" ] || end "REFUSED (the key pair $nin is in AWS, but its private key is not in $dir: delete the server and create it again)" 1
+    [ -f "$dir/keys/id_ed25519" ] || end "REFUSED (the key pair $nin is in AWS, but its private key is not in $dir: delete the server and create it again)" 1
     echo "  key        exists $nin"
   else
     key_make
-    awsc ec2 import-key-pair --key-name "$nin" --public-key-material "fileb://$dir/id_ed25519.pub" --tag-specifications "$(tagspec key-pair key)" > /dev/null || fail "import the key"
+    awsc ec2 import-key-pair --key-name "$nin" --public-key-material "fileb://$dir/keys/id_ed25519.pub" --tag-specifications "$(tagspec key-pair key)" > /dev/null || fail "import the key"
     echo "  key        imported $nin (the public half)"
   fi
   sec Instance
@@ -201,21 +219,22 @@ create_rest() {
   disk_check "$inst"
   record_address "$inst"; state_put STATUS=active
   echo "  log in: ssh -F $dir/ssh_config $tag   (root, this instance's own key)"
-  echo "  prove key-only login (no password way in): bash mac/login-test.sh --name $name --ip <address above> --password off --key $dir/id_ed25519 --known-hosts $dir/known_hosts --log-dir $dir"
+  echo "  prove key-only login (no password way in): bash mac/login-test.sh --name $name --ip <address above> --password off --key $dir/keys/id_ed25519 --known-hosts $dir/keys/known_hosts --log-dir $dir/logs"
   echo "  next: docs/NEW-SERVER.md from step 3 with this address; setup-server.sh --camouflage <site> (no scan on AWS)"
   end "CREATED (server $name, $AWS_REGION)" 0
 }
 
 disk_check() {   # INSTANCE: its disk must be encrypted, read back from AWS (not assumed from the request)
   local r; r=$(awsc ec2 describe-volumes --filters "Name=attachment.instance-id,Values=$1" --query 'Volumes[0].[Encrypted,KmsKeyId]' --output text) || fail "read the disk"
-  case "$r" in True*) echo "  disk       encrypted (KMS key ${r#*[[:space:]]})"; state_put DISK_ENCRYPTED=yes ;;
+  local key; key=$(printf '%s' "${r#*[[:space:]]}" | sed -E 's/:([0-9]{8})([0-9]{4}):/:...\2:/')   # the account number masked
+  case "$r" in True*) echo "  disk       encrypted (KMS key $key)"; state_put DISK_ENCRYPTED=yes ;;
     *) state_put DISK_ENCRYPTED=no; fail "the disk of $1 is NOT encrypted ($r): delete this server" ;; esac
 }
 do_start() {
   begin "$dir"; use_region; inst=$(instance_id) || fail "describe instances"; [ -n "$inst" ] || end "NO INSTANCE (create it first)" 1
   awsc ec2 start-instances --instance-ids "$inst" > /dev/null || fail "start"
   awsc ec2 wait instance-running --instance-ids "$inst" || fail "did not reach running"
-  echo "  $inst running"; record_address "$inst"; event started "$(tail -n 1 "$dir/addresses.log" 2>/dev/null | awk '{print $2}')"; state_put STATUS=active; end "STARTED" 0
+  echo "  $inst running"; record_address "$inst"; event started "$(tail -n 1 "$dir/state/addresses.log" 2>/dev/null | awk '{print $2}')"; state_put STATUS=active; end "STARTED" 0
 }
 do_stop() {
   begin "$dir"; use_region; inst=$(instance_id) || fail "describe instances"; [ -n "$inst" ] || end "NO INSTANCE" 1
@@ -233,7 +252,7 @@ do_status() {
   sg=$(one ec2 describe-security-groups --filters "$(filt)" --query 'SecurityGroups[].GroupId') || fail "describe the group"
   [ -z "$sg" ] || awsc ec2 describe-security-group-rules --filters "Name=group-id,Values=$sg" \
     --query 'SecurityGroupRules[?IsEgress==`false`].[FromPort,CidrIpv4,Description]' --output text | sed 's/^/  rule /'
-  [ -f "$dir/addresses.log" ] && { echo "  addresses so far:"; sed 's/^/    /' "$dir/addresses.log"; }
+  [ -f "$dir/state/addresses.log" ] && { echo "  addresses so far:"; sed 's/^/    /' "$dir/state/addresses.log"; }
   end "SHOWN" 0
 }
 do_allow() {
@@ -286,7 +305,7 @@ do_delete() {
   end "PARTIAL (some deletes failed: run delete again)" 1
 }
 known_regions() {   # every region the instance folders and the specs name
-  { for f in "$idir"/*/state.env; do [ -f "$f" ] && sed -n 's/^REGION=//p' "$f"; done
+  { for f in "$idir"/*/state/state.env; do [ -f "$f" ] && sed -n 's/^REGION=//p' "$f"; done
     for f in "$sdir"/*.json; do [ -f "$f" ] && python3 -I "$here/spec.py" show "$f" | sed -n 's/^REGION=//p'; done; } | sort -u
 }
 do_list() {   # every resource with a nin tag, all regions the tool knows; changes nothing
@@ -323,7 +342,7 @@ do_erase_all() {
   fi
   for x in $list; do
     AWS_REGION="${x%%:*}"; nin="${x#*:}"; delete_tag "$nin" || { bad=$((bad + $?)); continue; }
-    dir=$(grep -l -x "NIN=$nin" "$idir"/*/state.env 2>/dev/null | head -n 1); dir="${dir%/state.env}"   # its local folder, if any
+    dir=$(grep -l -x "NIN=$nin" "$idir"/*/state/state.env 2>/dev/null | head -n 1); dir="${dir%/state/state.env}"   # its local folder, if any
     [ -n "$dir" ] && [ -d "$dir" ] && { key_forget; event erased; state_put STATUS=deleted; }
   done
   [ "$bad" -eq 0 ] && end "ERASED" 0
