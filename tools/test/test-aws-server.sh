@@ -122,7 +122,13 @@ check "create: state.env and the address recorded" 'grep -q "^REGION=eu-north-1$
 check "create: account masked, no key in the log" 'grep -q "account ...9012" "$logf" && ! grep -q -E "123456789012|AKIAEXAMPLE|secretSECRET" "$logf"'
 check "create: t3.micro, 10 GiB gp3, Ubuntu image, stop on shutdown" 'grep run-instances "$tmp/state/calls" | grep -q -- "--instance-type t3.micro" && grep run-instances "$tmp/state/calls" | grep -q "VolumeSize=10,VolumeType=gp3" && grep -q "ubuntu/server/24.04/stable/current/amd64" "$tmp/state/calls" && grep run-instances "$tmp/state/calls" | grep -q "shutdown-behavior stop"'
 
-run 0 --action list; check "list: every resource of the instance by number, once" '[ "$rc" = 0 ] && grep -q "LISTED (5 resources)" "$out" && grep -q -E "nin-[0-9]+ +eu-north-1 +instance +i-0aa" "$out"'
+printf '%s\n' "snapshot snap-gone" "volume vol-ghost" "snapshot snap-kept" > "$tmp/state/tag-extra"   # two tags outlive their resources
+printf 'completed\tCreated by test\n' > "$tmp/state/res-snap-kept"
+run 0 --action list
+check "list: each tagged resource with its real state; a tag whose resource is gone says so" '[ "$rc" = 0 ] && grep -q -E "snapshot +snap-gone +not found \(tag only\)" "$out" && grep -q -E "volume +vol-ghost +not found \(tag only\)" "$out" && grep -q -E "snapshot +snap-kept +completed \(Created by test\)" "$out" && grep -q -E "instance +i-0aa +running" "$out"'
+check "list: the count separates tags from existing resources" 'grep -q "^Status:     LISTED (8 tagged, 6 exist)" "$out"'
+rm -f "$tmp/state/tag-extra" "$tmp/state/res-snap-kept"
+run 0 --action list; check "list: every resource of the instance by number, once" '[ "$rc" = 0 ] && grep -q "LISTED (5 tagged, 5 exist)" "$out" && grep -q -E "nin-[0-9]+ +eu-north-1 +instance +i-0aa" "$out"'
 reset_calls; run 0 "${create[@]}"
 check "create again: nothing made" '[ "$rc" = 0 ] && [ "$(calls " create-vpc| create-subnet| create-security-group| import-key| run-instances| authorize-")" = 0 ]'
 

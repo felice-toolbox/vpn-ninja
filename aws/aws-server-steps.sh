@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# aws-server-steps.sh v1.2 - the actions of aws/aws-server.sh (sourced by it, not run): create, start, stop, status,
+# aws-server-steps.sh v1.3 - the actions of aws/aws-server.sh (sourced by it, not run): create, start, stop, status,
 # allow, delete, erase-all. Every AWS call goes through awsc (lib-aws.sh) with the region set per instance.
 # No test of its own: covered by tools/test/test-aws-server.sh (stub aws).
 # shellcheck disable=SC2154,SC2015,SC2016,SC2086  # name, tag, dir, region, ... are set by aws/aws-server.sh; in A && echo || B the
@@ -328,18 +328,33 @@ known_regions() {   # every region the instance folders and the specs name
   { for f in "$idir"/*/state/state.env; do [ -f "$f" ] && sed -n 's/^REGION=//p' "$f"; done
     for f in "$sdir"/*.json; do [ -f "$f" ] && python3 -I "$here/spec.py" show "$f" | sed -n 's/^REGION=//p'; done; } | sort -u
 }
-do_list() {   # every resource with a nin tag, all regions the tool knows; changes nothing
-  name=""; begin "$idir"; local r rows="" n=0
-  sec "Resources made by this tool (tag $AWS_NIN_KEY)"
+res_state() {   # TYPE ID -> the resource's real state from AWS, "not found (tag only)" when AWS says it is gone
+  local out err; err=$(mktemp) || { echo "unknown"; return; }
+  case "$1" in
+    instance) out=$(awsc ec2 describe-instances --instance-ids "$2" --query 'Reservations[0].Instances[0].State.Name' --output text 2> "$err") ;;
+    volume) out=$(awsc ec2 describe-volumes --volume-ids "$2" --query 'Volumes[0].State' --output text 2> "$err") ;;
+    snapshot) out=$(awsc ec2 describe-snapshots --snapshot-ids "$2" --query 'Snapshots[0].[State,Description]' --output text 2> "$err") \
+                && out="$(printf '%s' "$out" | cut -f1) ($(printf '%s' "$out" | cut -f2-))" ;;
+    *) rm -f -- "$err"; echo "-"; return ;;   # network pieces and the key: their tag is checked by delete
+  esac
+  if [ -s "$err" ] && grep -q "NotFound" "$err"; then out="not found (tag only)"; elif [ -s "$err" ]; then out="unknown ($(head -c 80 "$err" | tr '\n' ' '))"; fi
+  rm -f -- "$err"; printf '%s' "${out:-unknown}"
+}
+do_list() {   # every resource with a nin tag, all regions the tool knows, with its real state; changes nothing
+  name=""; begin "$idir"; local r rows="" n=0 live=0 v t id st
+  sec "Resources made by this tool (tag $AWS_NIN_KEY), with their state in AWS"
   for r in $(known_regions); do
     AWS_REGION="$r"
     rows=$(awsc ec2 describe-tags --filters "Name=key,Values=$AWS_NIN_KEY" --query 'Tags[].[Value,ResourceType,ResourceId]' --output text) || fail "list the tags in $r"
     [ -n "$rows" ] || continue
-    printf '%s\n' "$rows" | sort -t- -k2,2n | awk -v r="$r" '{printf "  %-8s %-11s %-18s %s\n", $1, r, $2, $3}'
-    n=$((n + $(printf '%s\n' "$rows" | grep -c .)))
+    while read -r v t id; do
+      [ -n "${id:-}" ] || continue
+      st=$(res_state "$t" "$id"); n=$((n + 1)); case "$st" in "not found"*|terminated) ;; *) live=$((live + 1)) ;; esac
+      printf '  %-8s %-11s %-18s %-24s %s\n' "$v" "$r" "$t" "$id" "$st"
+    done <<< "$(printf '%s\n' "$rows" | sort -t- -k2,2n)"
   done
   [ "$n" -gt 0 ] || echo "  none"
-  end "LISTED ($n resources)" 0
+  end "LISTED ($n tagged, $live exist)" 0
 }
 do_erase_all() {
   name=""; begin "$idir"; local regions r tv bad=0 list=""

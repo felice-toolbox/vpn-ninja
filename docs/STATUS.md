@@ -6,6 +6,8 @@ The VM checks are complete. The router trial is pending. Keep BERYL-7C95 frozen.
 
 Terms: [glossary](GLOSSARY.md).
 
+**Server D (AWS) ended, 2026-12-22 (D-37).** D1 (Stockholm, t3.micro, created with `aws/aws-server.sh`) passed key-only login and SMOKE GO from the home line on both links (exit `<SERVER_D_IP>`, camouflage `<CAMOUFLAGE_D>`), then AWS flagged Xray as malware and reported it. Terminated and fully deleted (`list`: 0 resources exist). AWS is not used for VPN servers again. Next server: B (Webdock).
+
 **Server C: excluded (D-33, user, 2026-12-22).** Still ADDRESS ONLY from the home line on 2026-12-22 (`mac/block-scope.sh`); unlike 2026-12-10 the trace now leaves Russia and dies after the Stockholm exchange. Not used anywhere new; renewal not planned. Next server: B ([New server](NEW-SERVER.md)).
 
 **DLINK-TW11 (2026-12-21): done, unplugged and kept.** Standard D-Link 1.0.5 instead of the operator's MTS build; no MTS left in the flash; TR-069, WPS, UPnP, remote access and update checks off; on the provider's line with TPLINK-2195's MAC: cable 70-76 Mbit/s down, 45 up, the same as TPLINK-2195 (the line is the limit); Wi-Fi 51-68 on 2.4 GHz. [Runbook](DLINK-TW11-RUN.md). The Mac's `Duality.Socks` tunnel can take the default route (L92): off before any direct test.

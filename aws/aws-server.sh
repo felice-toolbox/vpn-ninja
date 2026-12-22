@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2154,SC2012,SC2018,SC2019  # parameters are set by p_def/p_complete (lib/params.sh); ls only lists
 # the tool's own folder names; instance names are ASCII (name check)
-# aws-server.sh v1.3 - VPN server instances on AWS EC2 with the plain AWS CLI (server D, D-35): create, start, stop,
+# aws-server.sh v1.4 - VPN server instances on AWS EC2 with the plain AWS CLI (server D, D-35): create, start, stop,
 # status, the firewall's address lists, delete one, or erase everything this tool ever made, in one command.
 #
 # Without --action it asks: a menu of the instances it knows and what to do. Each instance has its own folder,
@@ -29,7 +29,8 @@
 # ports     one address (--ip) gets exactly the listed TCP ports (--ports): missing ones added, every other rule for
 #           that same address removed (also hand-made ones); other addresses untouched; shows the plan, asks (--yes).
 # status    state, address, the rules; changes nothing.
-# list      every resource this tool made (tag key nin), all instances and regions: number, type, id; changes nothing.
+# list      every resource this tool made (tag key nin), all instances and regions: number, type, id and its real state
+#           in AWS (instances, volumes, snapshots; "not found (tag only)" when AWS keeps a tag of a gone resource, v1.4).
 # delete    the instance and everything made for it (asks; --yes in scripts).
 # erase-all every resource carrying a nin tag in every region the folders and the specs name (asks you to
 #           type ERASE; --confirm ERASE in scripts). The folders stay, as the record.

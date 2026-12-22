@@ -50,6 +50,9 @@ case "$*" in
   *"ec2 delete-key-pair"*) rm -f "$S/key" ;;
   *"ssm get-parameter"*) echo ami-0123 ;;
   *"ec2 describe-images"*) echo /dev/sda1 ;;
+  *"ec2 describe-volumes --volume-ids"*|*"ec2 describe-snapshots"*)   # one resource by id: its state, or AWS's not-found error
+    id=$(printf '%s' "$*" | sed -n 's/.*-ids \([^ ]*\).*/\1/p')
+    if [ -f "$S/res-$id" ]; then cat "$S/res-$id"; else echo "An error occurred (InvalidResource.NotFound): $id does not exist" >&2; exit 254; fi ;;
   *"ec2 describe-volumes"*)
     if [ -f "$S/encrypted" ] && [ "${STUB_UNENCRYPTED:-0}" != 1 ]; then
       case "$q" in *VolumeId*) printf 'vol-0aa\t10\tTrue\tarn:aws:kms:eu-north-1:000000000000:key/aws-ebs\n' ;; *) printf 'True\tarn:aws:kms:eu-north-1:000000000000:key/aws-ebs\n' ;; esac
@@ -59,7 +62,7 @@ case "$*" in
   *"ec2 describe-instances"*)
     st=$(get state)
     if has "--instance-ids"; then
-      case "$q" in *PublicIpAddress\'*|*PublicIpAddress) nl "$(get ip)" ;; *) printf '%s\t%s\tt3.micro\t%s\t2026-12-22\n' "$(get inst)" "$st" "$(get ip)" ;; esac
+      case "$q" in *State.Name) nl "$st" ;; *PublicIpAddress\'*|*PublicIpAddress) nl "$(get ip)" ;; *) printf '%s\t%s\tt3.micro\t%s\t2026-12-22\n' "$(get inst)" "$st" "$(get ip)" ;; esac
     else case "$st" in pending|running|stopping|stopped) get inst; echo ;; *) echo ;; esac; fi ;;
   *"ec2 start-instances"*) put state running > /dev/null; n=$(( $(cat "$S/ip-n" 2>/dev/null || echo 10) + 1 )); echo "$n" > "$S/ip-n"; put ip "198.51.100.$n" > /dev/null ;;
   *"ec2 stop-instances"*) put state stopped > /dev/null; rm -f "$S/ip" ;;
@@ -74,6 +77,7 @@ case "$*" in
     [ -f "$S/vpc" ] || [ -f "$S/key" ] || { [ -f "$S/inst" ] && [ "$(get state)" != terminated ]; } && live=1
     if [ "$live" = 0 ] || [ -z "$n" ]; then echo
     elif [ "$q" = 'Tags[].Value' ]; then echo "$n"
-    else for r in vpc subnet sg key; do [ -f "$S/$r" ] && printf '%s\t%s\t%s\n' "$n" "$r" "$(get "$r")"; done; [ -f "$S/inst" ] && [ "$(get state)" != terminated ] && printf '%s\tinstance\t%s\n' "$n" "$(get inst)"; true; fi ;;
+    else [ -f "$S/tag-extra" ] && awk -v n="$n" '{print n "\t" $1 "\t" $2}' "$S/tag-extra"   # tags of resources the test adds
+         for r in vpc subnet sg key; do [ -f "$S/$r" ] && printf '%s\t%s\t%s\n' "$n" "$r" "$(get "$r")"; done; [ -f "$S/inst" ] && [ "$(get state)" != terminated ] && printf '%s\tinstance\t%s\n' "$n" "$(get inst)"; true; fi ;;
   *) echo "aws-stub: unknown call: $*" >&2; exit 99 ;;
 esac
