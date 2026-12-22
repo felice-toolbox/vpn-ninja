@@ -5,6 +5,9 @@ dist/
 *.zip
 *.exe
 **/runs/
+# AWS server tool (aws/aws-server.sh): the keys and the per-instance folders (ids, addresses, logs) never in git
+aws/aws.env
+aws/instances/
 # Passwords kept next to notes (e.g. router/.passwords.txt): never in git, also on a machine without a global ignore
 **/.passwords.txt
 # Python: compiled files, caches, virtual environments

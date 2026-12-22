@@ -1,0 +1,15 @@
+{
+  "description": "Server D proof (D-35): AWS Stockholm, t3.micro amd64 on-demand, Ubuntu 24.04, 10 GiB gp3 encrypted",
+  "region": "eu-north-1",
+  "zone": "a",
+  "instanceType": "t3.micro",
+  "image": {"distribution": "ubuntu", "release": "24.04", "arch": "amd64"},
+  "diskGiB": 10,
+  "diskType": "gp3",
+  "diskEncrypted": true,
+  "diskKmsKey": "aws/ebs",
+  "vpcCidr": "10.42.0.0/16",
+  "subnetCidr": "10.42.1.0/24",
+  "sshPort": 22,
+  "vpnPorts": [443, 8443]
+}
