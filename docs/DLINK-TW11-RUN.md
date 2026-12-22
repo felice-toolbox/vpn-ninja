@@ -9,6 +9,63 @@ other firmware for this revision has drivers for its radios. VLESS stays on the 
 DLINK-TW11 can serve only as a plain router, switch or access point with VLANs. Do not flash anything but D-Link's
 own I-revision file.
 
+## Findings on the unit (2026-12-21)
+
+Steps 1-3 ran. Where these differ from the research below, they win.
+
+- **Operator firmware, not D-Link's own:** the summary page says hardware I1, firmware **4.0.7** built 2022-03-24,
+  image `DIR_825I_RT8197G_MTS` (a build for the operator MTS). The label's 1.0.1 is not what runs. D-Link's folder
+  has no MTS build, so 4.0.7 cannot be reinstalled from any published file.
+- **Address 192.168.1.1**, not 192.168.0.1 (`mac/router-reach.sh`: route over the cable, web page answers). So the
+  Mac's Wi-Fi may stay on another network during the steps (the session needs the internet); only the WAN port stays empty.
+- **Hidden remote management:** the settings backup (step 3) has TR-069 switched on, with an operator management
+  server and login filled in and a report every 5 hours; port 7547 accepts its commands. The menu shows no TR-069,
+  Telnet or SSH page; the backup has SSH and Telnet services, both off.
+- **How an upload is checked** (read from the code of D-Link's WW 1.0.4, WW 1.0.5 and DIR_825R 4.5.1 images): size,
+  an end marker, then a signature, MD5 of a per-line key and the file (recomputed here: it matches all three files).
+  WW 1.0.4 and 1.0.5 share one key, the R line has another. A wrong key ends with "Wrong signature!" before the
+  writing tool runs. A manual upload checks no model name. MTS's own code is not public: HYPOTHESIS 85% it checks
+  the same way, so a WW file it does not accept is refused with nothing written.
+- **The WW firmware carries its own bootloader** (`/bin/uboot.img`, the same in 1.0.4 and 1.0.5) and writes it on
+  first start when the one in place differs: the power must stay on for 10 minutes after the update.
+- **Plan:** a full snapshot of the MTS state first (`mac/device-snapshot.sh`, if SSH can be opened), then WW 1.0.5
+  directly (the same key and bootloader as 1.0.4, so 1.0.4 first adds a risky moment and no safety), with factory
+  settings, then TR-069 checked off. A refusal leaves 4.0.7 in place.
+
+## Result (2026-12-21): standard D-Link 1.0.5
+
+- The update from MTS 4.0.7 to WW 1.0.5 (local upload, factory settings on) was accepted and booted. After it the
+  router answers at **192.168.0.1**, the interface shows `DIR-825 HW:I1 FW:1.0.5`, and `/VERSION` names
+  `DIR_825I_RT8197G_WW` 1.0.5.
+- **Nothing of MTS is left in the flash** (`mac/device-snapshot.sh` v1.1: all eleven partitions read, each MD5 equal
+  to the device's own): both firmware banks (the router keeps two, `kernel`/`rootfs` and their `(bank2)` copies)
+  hold byte-for-byte D-Link's 1.0.5 kernel and file system; the boot partition starts with the WW bootloader
+  (`/bin/uboot.img`); no other file system image and no MTS name are in the 128 MB. The MTS state survives only in
+  the settings backup and the screenshots (private folder).
+- **TR-069 is on by default in the WW firmware** (Functions > Advanced > TR-069 Client: client on, server address from
+  DHCP on, requests on port 8999, no server set). Turned off by hand, with its inform and DHCP switches.
+- SSH, when switched on, logs `admin` into a BusyBox shell that is not root: it can read the flash, not every file.
+  Settings live in D-Link's own settings database; `dmsc -r <request>` is its command-line client (not tried yet).
+  BusyBox here has no `sed`, `cut`, `id`, `netstat` or `df`; `md5sum` and `tar` exist only as `busybox md5sum`/`tar`.
+- **Nothing is stored to clean:** the file system is read-only; logs and run-time files live in RAM (`/tmp`,
+  `/system`) and go at each restart; `config` holds 5.8 KB of settings, `reserved` is empty, `MAC` is factory data.
+- **Cleanup, by hand in the web interface, then proven** (`mac/device-services.sh` v1.1,
+  [evidence](../evidence/EVIDENCE-device-services-20261221-171944.txt)): UPnP IGD and NAT-PMP off, WPS off (its
+  program `wscd` stopped some time after Apply), remote access list empty, automatic update check off, TR-069 off.
+  Result AS EXPECTED: `miniupnpd`, `wscd`, `tr069`, `telnetd` not running; nothing on 1900, 5351, 8999, 23. Remote
+  access and the update check are settings a process list cannot show: the pages are their evidence. A new settings
+  backup (1.0.5) is in the private folder, next to the MTS one. SSH is switched off again at the end.
+- Still listening on the LAN: DNS and address server (53, 67, 547), the web interface (80, 443; 81, 4443, 4445 of
+  unknown purpose, HYPOTHESIS 70% the web server's own), local names (5353, 5355; `dlinkrouter.local`), 137.
+  The WAN port is empty, so nothing faces the internet.
+- **Speed on the provider's line** (TPLINK-2195 unplugged, DLINK-TW11's WAN borrowing its MAC, `mac/speed-test.sh`):
+  cable 69.9 (Google) / 75.6 (Selectel) Mbit/s down, 45.1 up, the same as TPLINK-2195 by cable on 2026-12-06, so the
+  line is the limit ([evidence](../evidence/EVIDENCE-speed-dlink-provider-20261221-174949.txt)); Wi-Fi with Band
+  Steering 68.0 / 51.4 down, 44.0 up, but the Mac joined 2.4 GHz (channel 1, 20 MHz, 144 Mbit/s link) despite 5 GHz
+  preferred ([evidence](../evidence/EVIDENCE-speed-dlink-wifi-20261221-180745.txt)). Its 5 GHz is not measured. An
+  earlier Wi-Fi run was void: it went through the Mac's own tunnel (LESSONS L92). Afterwards the MAC went back to
+  default and the line back to TPLINK-2195; DLINK-TW11 is unplugged and kept as it is (user).
+
 ## 1. What it is
 
 | Item | Finding | Proven by |

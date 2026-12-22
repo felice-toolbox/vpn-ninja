@@ -1,0 +1,38 @@
+==== EVIDENCE ====
+Script:     mac/device-snapshot.sh v1.1  (device: 192.168.0.1)
+Run ID:     20261221-165032
+Machine:    dd2e53042ae6
+Time:       2026-12-21T16:50:32Z UTC  (macOS 26.7.1 arm64)
+Parameters: --host=192.168.0.1 --user=admin --known-hosts=.private/work/logs/dlink-tw11/known_hosts --out=.private/work/logs/dlink-tw11
+Snapshot:   .private/work/logs/dlink-tw11/snapshot-20261221-165032
+
+---- Connection ----
+  Linux shell: yes ()
+
+---- What the device says about itself (info.txt) ----
+  26 commands, 460 lines
+
+---- Flash partitions (mtd/) ----
+  mtd0 (boot): 4194304 of 4194304 bytes, MD5 matches the device
+  mtd1 (MAC): 2097152 of 2097152 bytes, MD5 matches the device
+  mtd2 (config): 2097152 of 2097152 bytes, MD5 matches the device
+  mtd3 (kernel): 2621440 of 2621440 bytes, MD5 matches the device
+  mtd4 (rootfs): 9043968 of 9043968 bytes, MD5 matches the device
+  mtd5 (Linux): 51904512 of 51904512 bytes, MD5 matches the device
+  mtd6 (ALL): 134217728 of 134217728 bytes, MD5 matches the device
+  mtd7 (reserved): 8388608 of 8388608 bytes, MD5 matches the device
+  mtd8 (kernel (bank2)): 2621440 of 2621440 bytes, MD5 matches the device
+  mtd9 (rootfs (bank2)): 9043968 of 9043968 bytes, MD5 matches the device
+  mtd10 (Linux (bank2)): 51904512 of 51904512 bytes, MD5 matches the device
+
+---- Live file tree ----
+  files.tar: 2408 entries from: VERSION bin boot etc home lib lib32 lib64 mnt opt root sbin srv storage system usr var 
+  tar exit 1 (sockets and vanished files make tar complain; first lines in files.err)
+
+---- Checksums ----
+  14 files, 298M in .private/work/logs/dlink-tw11/snapshot-20261221-165032
+  The snapshot holds the device's passwords and keys: seal it (tools/private-lock.sh).
+
+Status:     COMPLETE
+==== END ====
+LOG: .private/work/logs/dlink-tw11/EVIDENCE-device-snapshot-20261221-165032.txt

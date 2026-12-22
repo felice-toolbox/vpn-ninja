@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en" data-doc="server-smoke">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server smoke test</title>
+<style>
+/* fonts:begin */
+/* fonts:end */
+:root{
+  color-scheme:light;
+  --surface:#fcfcfb; --surface-2:#f2f1ee; --rule:#d9d7d2;
+  --ink:#1b1b1a; --ink-2:#52514e;
+  --accent:#0072B2; --good:#00754f; --warning:#8a5a00; --bad:#b3261e;
+  --font:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font-c:"IBM Plex Sans Condensed","IBM Plex Sans","Arial Narrow",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --radius:6px;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--surface);color:var(--ink);font:18px/1.5 var(--font);-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--surface)}
+main{max-width:46rem;margin:0 auto;padding:1.25rem 16px 3rem}
+h1{font:600 2rem/1.15 var(--font-c);margin:0 0 .5rem}
+h2{font:600 1.35rem/1.2 var(--font-c);margin:2.25rem 0 .75rem;padding-top:.75rem;border-top:1px solid var(--rule)}
+p,li{margin:0 0 .6rem}
+b{font-weight:600}
+code{font-family:var(--mono);font-size:.92em;background:var(--surface-2);padding:.05em .35em;border-radius:3px}
+pre{font-family:var(--mono);font-size:.85rem;background:var(--surface-2);border:1px solid var(--rule);border-radius:var(--radius);padding:.6rem .75rem;overflow-x:auto;white-space:pre-wrap;word-break:break-all}
+.lead{font-size:1.1rem}
+.where{color:var(--ink-2);font-size:.9rem}
+table{border-collapse:collapse;margin:.5rem 0 1rem;font-size:.92rem;width:100%}
+th,td{border:1px solid var(--rule);padding:.35rem .5rem;text-align:left;vertical-align:top}
+th{background:var(--surface-2)}
+.ok{color:var(--good);font-weight:600} .warn{color:var(--warning);font-weight:600} .bad{color:var(--bad);font-weight:600}
+.box{border-left:4px solid var(--warning);background:#fbf6ec;padding:.5rem .8rem;margin:.75rem 0;border-radius:0 var(--radius) var(--radius) 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Server smoke test</h1>
+<p class="lead">Is a VPN server usable from here, right now? Three committed, read-only checks, about 5 minutes,
+each ending in one verdict line. For a new server before you trust it, and for an old one that went quiet.</p>
+<p class="where">Reader: the user at the Mac, on a Russian line. Every command runs on the Mac <code>~]</code> in the
+repository folder. Server addresses come from <code>.private/sealed/servers.md</code>; links from the password manager.
+Terms: <a href="GLOSSARY.md">Glossary</a>.</p>
+
+<h2 id="before">0. Before you start (1 minute)</h2>
+<ul>
+  <li><b>No tunnel on the Mac.</b> Quit v2rayN and disconnect <code>Duality.Socks</code> and any VPN app
+  (System Settings &rarr; VPN). A tunnel makes every check below test itself (LESSONS L92).</li>
+  <li><b>A plain line.</b> The Mac on TPLINK-2195's Wi-Fi, or on BERYL with the MODE switch on the pause side.</li>
+  <li><b>This chat goes dark</b> while the Mac is on the Russian line without a VPN. Run the checks, then turn the VPN
+  back on and share the log paths.</li>
+</ul>
+
+<h2 id="address">1. Does the address answer? (30-60 s)</h2>
+<pre>bash mac/block-scope.sh --ip &lt;SERVER_IP&gt; --log-dir .private/work/logs/smoke</pre>
+<table>
+<tr><th>Verdict</th><th>Meaning</th><th>Next</th></tr>
+<tr><td class="ok">SERVER ANSWERS</td><td>A server port takes connections from this line.</td><td>Step 2.</td></tr>
+<tr><td class="bad">ADDRESS ONLY</td><td>The server is silent, its /24 neighbours answer: the address is blocked, or the server is down.</td><td>Step 3 tells which.</td></tr>
+<tr><td class="bad">RANGE /24 &middot; WIDER NETWORK</td><td>The hoster's range is blocked or down.</td><td>Step 3; a new address in that range will not help.</td></tr>
+<tr><td class="warn">VIA A TUNNEL</td><td>A VPN on the Mac carried the check: no conclusion.</td><td>Back to step 0.</td></tr>
+<tr><td class="warn">NO INTERNET HERE</td><td>This line itself is down.</td><td>Fix the line first.</td></tr>
+</table>
+
+<h2 id="links">2. Do the links carry traffic? (under 2 minutes)</h2>
+<p>Put the server's <code>vless://</code> links, one per line, from the password manager into
+<code>~/vpn-field/links.txt</code>, then:</p>
+<pre>bash mac/smoke-links.sh ~/vpn-field/links.txt --bin-dir .private/work/downloads/macos --log-dir .private/work/logs/smoke</pre>
+<table>
+<tr><th>Verdict</th><th>Meaning</th><th>Next</th></tr>
+<tr><td class="ok">SMOKE: GO</td><td>At least one link carries traffic, with the router's fingerprint.</td><td>The server works from here. For a new server: the full test (<a href="FIELD-CHECK.md">Field check</a>) and the evening monitor.</td></tr>
+<tr><td class="warn">SMOKE: PARTIAL</td><td>One link or one client failed.</td><td>The <a href="FIELD-CHECK.md">Field check</a> says why.</td></tr>
+<tr><td class="bad">SMOKE: STOP</td><td>No link carries traffic.</td><td>Step 3.</td></tr>
+</table>
+<p>Then delete the file: <code>rm ~/vpn-field/links.txt</code>. It holds secrets. Only <code>vless://</code> links are
+tested; a provider's Trojan profiles (Duality) need its own validator.</p>
+
+<h2 id="abroad">3. Is the server itself alive? (only after a red verdict, 1 minute)</h2>
+<p>Turn a VPN on (any foreign exit), then check the server from outside Russia: ports, key login, and its read-only
+health report.</p>
+<pre>bash mac/check-server.sh --name &lt;NAME&gt; --ip &lt;SERVER_IP&gt; --key .private/sealed/secrets/vpn_servers --known-hosts .private/work/known_hosts --log-dir .private/work/logs/smoke</pre>
+<table>
+<tr><th>Step 1 or 2 from Russia</th><th>Step 3 from abroad</th><th>Conclusion</th></tr>
+<tr><td>red</td><td>ports answer, Xray active</td><td><b>Blocked from Russia.</b> The server is fine; the address is not usable here. Options in <a href="NEW-SERVER.md">New server</a>, "When it goes dark".</td></tr>
+<tr><td>red</td><td>ports silent or Xray down</td><td><b>The server is down.</b> Fix or restart it, then repeat steps 1 and 2.</td></tr>
+<tr><td>step 1 green, step 2 red</td><td>Xray active</td><td><b>The address passes, the protocol does not</b> (or the camouflage site fails: <code>server/reality-check.sh</code>, <a href="CAMOUFLAGE.md">Camouflage</a>).</td></tr>
+</table>
+
+<h2 id="new">For a new server</h2>
+<ul>
+  <li><b>Before ordering:</b> step 1 against an address in the hoster's range (its looking-glass or a test address)
+  from the Russian line. Green means the range is not blocked today.</li>
+  <li><b>After setup:</b> steps 0-2 from the Russian line on the same day, then the long and evening tests in
+  <a href="NEW-SERVER.md">New server</a>.</li>
+  <li><b>Every day after:</b> step 1 is enough as the daily reachability check (rule 10 in the project notes).</li>
+</ul>
+<div class="box">Each check is read-only and writes one log with a <code>Status:</code> line into
+<code>.private/work/logs/smoke/</code>. Share the log paths; the logs hold addresses, so they are redacted before they are
+committed.</div>
+</main>
+</body>
+</html>

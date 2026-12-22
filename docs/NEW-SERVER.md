@@ -13,6 +13,8 @@ copies, seal the raw logs: `bash tools/private-lock.sh seal work/logs/<folder>`.
 
 Terms in links are defined in the shared [glossary](GLOSSARY.md).
 
+Quick check at any time, before ordering, after setup or when a server goes quiet: the [Server smoke test](src/pages/server-smoke.html) (three read-only checks, about 5 minutes).
+
 ## Before you order: rules from server C's block (2026-12-10)
 
 Server C worked for about five days of heavy use, then its address went dark on several Russian providers at once,
@@ -24,7 +26,7 @@ Nothing here prevents a block with certainty (what triggers one is unknown); the
    host's or CDN's shared front, such as `server/user-xray.sh`).
 2. **Know what a new address costs before you buy.** At Time4VPS it is about half a month's price. Prefer a hoster
    where a new address is cheap or a new server is billed by the hour.
-3. **Clients use a name, not an address.** Links point to a DNS name you control; a new address is then one DNS change,
+3. **Clients use a name, not an address.** *Not used: the user decided against a domain (D-34, 2026-12-22); a blocked address is replaced by a new instance and the routers get the new address with `router/podkop-host.sh --replace <NEW_IP>`.* Links point to a DNS name you control; a new address is then one DNS change,
    not new links on every device. (BUILD: `setup-server.sh` still writes the address into the links.)
 4. **Split routing on the routers ([D-30](DECISIONS.md)); Russian services never through the VPN.** Only what needs the
    VPN goes through it. Russian apps and sites (banks, marketplaces, government services) are reported to pass the VPN
@@ -212,6 +214,17 @@ ssh -t -i "$VPN_KEY" -o UserKnownHostsFile="$VPN_KNOWN_HOSTS" root@$VPN_IP cat /
 
 Shows the two `vless://` lines on screen only (this session is not logged). Copy each into the password manager
 under this server: Vision (443) is the main one, XHTTP (8443) the backup.
+
+**Keep the setup for a new address (D-34).** A blocked address is replaced by a new instance with the same keys and
+IDs, so keep a copy of the server's Xray configuration now: show it the same way
+(`cat /usr/local/etc/xray/config.json` instead of the links file) and store it in the password manager as a secure
+note, or use the hoster's snapshot if it keeps one. A fresh `setup-server.sh` run on a new instance makes new keys and
+IDs, which means new links on every device. On the new instance, put that file back before Xray starts; then on each
+router only the address changes:
+`bash mac/run-on-router.sh --router 10.77.0.1 --script router/podkop-host.sh -- --replace <NEW_IP>` (it finds the old address itself; with two server addresses in use it asks for `--from <OLD_IP>`)
+(phone and computer clients: edit the address in the link by hand). If the camouflage site was a neighbour in the
+old address range, check it from the new address first (`server/reality-check.sh`; HYPOTHESIS 70% it needs
+`server/change-camouflage.sh`, which changes the links' camouflage name).
 
 ## 13. Final check
 

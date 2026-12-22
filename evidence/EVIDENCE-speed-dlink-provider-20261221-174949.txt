@@ -1,0 +1,60 @@
+==== EVIDENCE ====
+Script:     mac/speed-test.sh v1.3  (mode: dlink-provider)
+Run ID:     20261221-174949
+Machine:    dd2e53042ae6
+Time:       2026-12-21T17:49:49Z UTC  (macOS 26.7.1 arm64)
+Parameters: --label=dlink-provider --runs=3(default) --bytes=20M(default) --upload=5M(default) --seconds=10(default) --url=https://dl.google.com/chrome/mac/universal/stable/GGRO/googlechrome.dmg,https://speedtest.selectel.ru/100MB,https://proof.ovh.net/files/1Gb.dat,https://fsn1-speed.hetzner.com/1GB.bin,http://speedtest.tele2.net/100MB.zip(default) --up-url=https://speed.cloudflare.com/__up(default) --log-dir=.private/work/logs/dlink-tw11
+Expected time: about 1-2 minutes; each transfer stops after 10 s.
+
+---- The way out ----
+  interface en7, gateway 192.168.0.1
+  not on Wi-Fi (cable or adapter)
+  VPN app on this computer: none
+  websites see: <ip> (0.3s ipify)
+
+---- Round 1 of 3 ----
+  gateway delay: 1.178 ms, loss 0.0%
+  connection setup to www.google.com: 151 ms
+  connection setup to www.amazon.com: 107 ms
+  download 20M from dl.google.com: 69.9 Mbit/s
+  download 20M from speedtest.selectel.ru: 75.4 Mbit/s
+  source proof.ovh.net: unreachable (no answer in 3 s), skipped
+  source fsn1-speed.hetzner.com: unreachable (no answer in 3 s), skipped
+  source speedtest.tele2.net: unreachable (no answer in 3 s), skipped
+  upload 5M: 45.1 Mbit/s
+
+---- Round 2 of 3 ----
+  gateway delay: 1.255 ms, loss 0.0%
+  connection setup to www.google.com: 148 ms
+  connection setup to www.amazon.com: 99 ms
+  download 20M from dl.google.com: 68.5 Mbit/s
+  download 20M from speedtest.selectel.ru: 76.3 Mbit/s
+  source proof.ovh.net: unreachable (no answer in 3 s), skipped
+  source fsn1-speed.hetzner.com: unreachable (no answer in 3 s), skipped
+  source speedtest.tele2.net: unreachable (no answer in 3 s), skipped
+  upload 5M: 56.7 Mbit/s
+
+---- Round 3 of 3 ----
+  gateway delay: 1.394 ms, loss 0.0%
+  connection setup to www.google.com: 157 ms
+  connection setup to www.amazon.com: 110 ms
+  download 20M from dl.google.com: 70.8 Mbit/s
+  download 20M from speedtest.selectel.ru: 75.6 Mbit/s
+  source proof.ovh.net: unreachable (no answer in 3 s), skipped
+  source fsn1-speed.hetzner.com: unreachable (no answer in 3 s), skipped
+  source speedtest.tele2.net: unreachable (no answer in 3 s), skipped
+  upload 5M: 38.9 Mbit/s
+
+---- Medians over 3 round(s) ----
+  down_mbit_dl.google.com: 69.9  (min 68.5, max 70.8, 3 value(s))
+  down_mbit_speedtest.selectel.ru: 75.6  (min 75.4, max 76.3, 3 value(s))
+  gateway_ms: 1.255  (min 1.178, max 1.394, 3 value(s))
+  setup_ms_amazon.com: 107  (min 99, max 110, 3 value(s))
+  setup_ms_google.com: 151  (min 148, max 157, 3 value(s))
+  up_mbit: 45.1  (min 38.9, max 56.7, 3 value(s))
+  sources reachable (rounds): speedtest.tele2.net 0/3; speedtest.selectel.ru 3/3; fsn1-speed.hetzner.com 0/3; proof.ovh.net 0/3; dl.google.com 3/3; 
+  CSV: .private/work/logs/dlink-tw11/EVIDENCE-speed-dlink-provider-20261221-174949.csv
+
+Status:     MEASURED: dlink-provider
+==== END ====
+LOG: .private/work/logs/dlink-tw11/EVIDENCE-speed-dlink-provider-20261221-174949.txt

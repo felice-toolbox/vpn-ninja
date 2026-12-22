@@ -54,6 +54,7 @@ TABS = [
     ("dlink", "DLINK-TW11", "DLINK-TW11-RUN.md", "D-Link DIR-825 rev. I1: VLANs yes, VLESS no; inspection, backup and update plan."),
     ("phone", "Phone", "PHONE.md", "VPN on an Android phone: v2rayNG with server C's links, and the check on the phone."),
     ("rupc", "Russian PC run", "RU-PC-RUN.md", "Server C from the Russian PC: smoke test, tunnel test, monitor; Windows or Mac."),
+    ("smoke", "Server smoke test", "server-smoke.html", "Is a server usable from here now: address, links, alive from abroad; 5 minutes."),
     ("newserver", "New server", "NEW-SERVER.md", "The runbook for a new server."),
     ("glossary", "Glossary", "GLOSSARY.md", "Every project term."),
     ("v1", "Plan v1 (history)", "plan-v1-gated-rollout.html", "The original gated plan of 2026-11-05; superseded by the Plan tab."),

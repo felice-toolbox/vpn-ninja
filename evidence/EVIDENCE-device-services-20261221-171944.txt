@@ -1,0 +1,59 @@
+==== EVIDENCE ====
+Script:     mac/device-services.sh v1.1  (device: 192.168.0.1)
+Run ID:     20261221-171944
+Machine:    dd2e53042ae6
+Time:       2026-12-21T17:19:44Z UTC  (macOS 26.7.1 arm64)
+Parameters: --host=192.168.0.1 --user=admin --known-hosts=.private/work/logs/dlink-tw11/known_hosts --log-dir=.private/work/logs/dlink-tw11 --expect-stopped=miniupnpd wscd tr069 telnetd --expect-closed=1900 5351 8999 23
+
+---- Running programs (kernel threads left out) ----
+  /sbin/d_init
+  /bin/sh
+  {Deuteron} deuteron
+  klogd
+  loggingd -fc /tmp/logging.cfg
+  {linkwtch} linkwatcher
+  dnsmasq --conf-file=/tmp/dnsmasq/dnsmasq25.conf --bi
+  dnsmasq --conf-file=/tmp/dnsmasq/dnsmasq25.conf --bi
+  dnsmasq --conf-file=/tmp/dnsmasq/dnsmasq25.conf --bi
+  locdns 192.168.0.1 dlinkrouter.local br0
+  tinysvcmdns dlinkrouter.local 192.168.0.1 br0 0 101
+  ntpd -p pool.ntp.org
+  dropbear -p 22 -r /tmp/dropbear/filexCgvAl
+  anweb -I 28 -m 80,443s -k /etc/server.key -p /etc/se
+  dropbear -p 22 -r /tmp/dropbear/filexCgvAl
+  iwcontrol wlan1
+  ps
+
+---- Listening ports ----
+  tcp 22
+  tcp6 22
+  tcp 53
+  tcp6 53
+  udp 53
+  udp6 53
+  udp 67
+  tcp6 80
+  tcp6 81
+  udp 137
+  tcp6 443
+  udp6 547
+  tcp 4443
+  tcp6 4445
+  udp 5353
+  udp6 5353
+  udp 5355
+  udp6 5355
+
+---- Expected off ----
+  stopped  miniupnpd
+  stopped  wscd
+  stopped  tr069
+  stopped  telnetd
+  closed   port 1900
+  closed   port 5351
+  closed   port 8999
+  closed   port 23
+
+Status:     AS EXPECTED (8 checks)
+==== END ====
+LOG: .private/work/logs/dlink-tw11/EVIDENCE-device-services-20261221-171944.txt
