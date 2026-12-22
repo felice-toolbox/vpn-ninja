@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# aws-server-steps.sh v1.1 - the actions of aws/aws-server.sh (sourced by it, not run): create, start, stop, status,
+# aws-server-steps.sh v1.2 - the actions of aws/aws-server.sh (sourced by it, not run): create, start, stop, status,
 # allow, delete, erase-all. Every AWS call goes through awsc (lib-aws.sh) with the region set per instance.
 # No test of its own: covered by tools/test/test-aws-server.sh (stub aws).
-# shellcheck disable=SC2154,SC2015,SC2016  # name, tag, dir, region, ... are set by aws/aws-server.sh; in A && echo || B the
+# shellcheck disable=SC2154,SC2015,SC2016,SC2086  # name, tag, dir, region, ... are set by aws/aws-server.sh; in A && echo || B the
 # echo never fails; the backticks are JMESPath literals for the AWS CLI, not shell
 
 begin() {   # LOGDIR: one evidence log per action, in the instance's folder (erase-all: the instances folder)
@@ -66,6 +66,7 @@ choose_spec() {   # sets SPEC_* from aws/specs/<spec>.json: --spec, the one ther
   [ -z "${SPEC_FAILED:-}" ] || exit 2
   SPEC_NAME="$pick"
 }
+union() { printf '%s\n' $1 $2 | awk 'NF && !seen[$0]++' | tr '\n' ' ' | sed 's/ $//'; }   # two address lists, order kept, no repeats (split on purpose)
 filt() { echo "Name=tag:$AWS_NIN_KEY,Values=${1:-$nin}"; }
 tagspec() { echo "ResourceType=$1,Tags=[{Key=$AWS_NIN_KEY,Value=$nin},{Key=Name,Value=$nin-$2}]"; }   # neutral: the number only
 nin_assign() {   # the instance's number: kept while it lives; a new one (also after delete) is 1 + the highest ever used
@@ -169,8 +170,10 @@ do_create() {
   echo "  plan: server $name in $AWS_REGION${SPEC_ZONE}, $SPEC_TYPE, $SPEC_DISK GiB $SPEC_DISK_TYPE; network $SPEC_VPC_CIDR"
   echo "        SSH (port $SPEC_SSH_PORT) from $ssh_from; VPN ports $SPEC_VPN_PORTS from: ${allow:-nobody}"
   ask_yes "Create (or complete) server $name from spec $SPEC_NAME?" || end "NOT CONFIRMED" 1
+  AWS_OWN_RULES="$(state_get RULES)"
   nin_assign
-  state_put "NAME=$name" "NIN=$nin" "SPEC=$SPEC_NAME" "REGION=$AWS_REGION" "TYPE=$SPEC_TYPE" "DISK=$SPEC_DISK" "SSH_PORT=$SPEC_SSH_PORT" "VPN_PORTS=$SPEC_VPN_PORTS" "SSH_FROM=$ssh_from" "ALLOW=$allow"
+  state_put "NAME=$name" "NIN=$nin" "SPEC=$SPEC_NAME" "REGION=$AWS_REGION" "TYPE=$SPEC_TYPE" "DISK=$SPEC_DISK" "SSH_PORT=$SPEC_SSH_PORT" "VPN_PORTS=$SPEC_VPN_PORTS" \
+    "SSH_FROM=$(union "$(state_get SSH_FROM)" "$ssh_from")" "ALLOW=$(union "$(state_get ALLOW)" "$allow")"
   sec Network
   vpc=$(ensure vpc vpc ec2 describe-vpcs --filters "$(filt)" --query 'Vpcs[].VpcId' -- \
         one ec2 create-vpc --cidr-block "$SPEC_VPC_CIDR" --tag-specifications "$(tagspec vpc vpc)" --query Vpc.VpcId) || fail "the network piece above"
@@ -192,9 +195,9 @@ create_rest() {
   sec "Firewall (security group)"
   sg=$(ensure sg group ec2 describe-security-groups --filters "$(filt)" --query 'SecurityGroups[].GroupId' -- \
        one ec2 create-security-group --group-name "$nin" --description "$nin" --vpc-id "$vpc" --tag-specifications "$(tagspec security-group sg)" --query GroupId) || fail "the network piece above"
-  aws_ports_reconcile "$sg" "$SPEC_SSH_PORT" "$ssh_from" 1 || fail "the SSH rule"
+  aws_ports_add "$sg" "$SPEC_SSH_PORT" "$ssh_from"; r=$?; state_put "RULES=$AWS_OWN_RULES"; [ "$r" = 0 ] || fail "the SSH rule"
   [ -n "$allow" ] || echo "  no VPN address listed: ports $SPEC_VPN_PORTS stay closed to everyone (allow adds them later)"
-  aws_ports_reconcile "$sg" "$SPEC_VPN_PORTS" "$allow" 1 || fail "the VPN port rules"
+  aws_ports_add "$sg" "$SPEC_VPN_PORTS" "$allow"; r=$?; state_put "RULES=$AWS_OWN_RULES"; [ "$r" = 0 ] || fail "the VPN port rules"
   sec "SSH key"
   if [ -n "$(one ec2 describe-key-pairs --filters "$(filt)" --query 'KeyPairs[].KeyName' 2>/dev/null)" ]; then
     [ -f "$dir/keys/id_ed25519" ] || end "REFUSED (the key pair $nin is in AWS, but its private key is not in $dir: delete the server and create it again)" 1
@@ -259,19 +262,36 @@ do_allow() {
   begin "$dir"; use_region
   sg=$(one ec2 describe-security-groups --filters "$(filt)" --query 'SecurityGroups[].GroupId') || fail "describe the group"
   [ -n "$sg" ] || end "NO SERVER $name" 1
-  local s a; s="${ssh_from:-$(state_get SSH_FROM)}"; a="$allow"
+  local s a; s="$ssh_from"; a="$allow"   # only what is to be ADDED (nothing is ever removed)
   if [ "$tty" = 1 ] && [ -z "$allow" ]; then
     echo "  VPN ports admit now: $(state_get ALLOW)" >&2
-    a=$(aws_ask "New full list (Enter keeps it): ") || end "NO INPUT" 1
-    while [ -n "$a" ] && ! v_cidrs "$a"; do a=$(aws_ask "New full list (Enter keeps it): ") || end "NO INPUT" 1; done
+    a=$(aws_ask "Addresses to add (Enter: none): ") || end "NO INPUT" 1
+    while [ -n "$a" ] && ! v_cidrs "$a"; do a=$(aws_ask "Addresses to add (Enter: none): ") || end "NO INPUT" 1; done
   fi
-  a="${a:-$(state_get ALLOW)}"
   for c in $s $a; do aws_check_cidr "$c" || end "BAD ADDRESS ($c)" 2; done
-  aws_ports_reconcile "$sg" "$(ssh_port)" "$s" 1 || fail "the SSH rule"
-  aws_ports_reconcile "$sg" "$(vpn_ports)" "$a" 1 || fail "the VPN port rules"
-  state_put "SSH_FROM=$s" "ALLOW=$a"; end "ALLOWED (SSH from $s; VPN ports from: ${a:-nobody})" 0
+  AWS_OWN_RULES="$(state_get RULES)"
+  aws_ports_add "$sg" "$(ssh_port)" "$s"; r=$?; state_put "RULES=$AWS_OWN_RULES"; [ "$r" = 0 ] || fail "the SSH rule"
+  aws_ports_add "$sg" "$(vpn_ports)" "$a"; r=$?; state_put "RULES=$AWS_OWN_RULES"; [ "$r" = 0 ] || fail "the VPN port rules"
+  state_put "SSH_FROM=$(union "$(state_get SSH_FROM)" "$s")" "ALLOW=$(union "$(state_get ALLOW)" "$a")"
+  end "ALLOWED (added if missing: SSH from ${s:-none}; VPN ports from ${a:-none}; nothing removed)" 0
 }
 
+without() { printf '%s\n' $1 | grep -v -x -F -- "$2" | tr '\n' ' ' | sed 's/ $//'; }   # a list minus one address (split on purpose)
+do_ports() {   # one address gets exactly the listed ports; its other rules go (asks first; --yes in scripts)
+  begin "$dir"; use_region
+  sg=$(one ec2 describe-security-groups --filters "$(filt)" --query 'SecurityGroups[].GroupId') || fail "describe the group"
+  [ -n "$sg" ] || end "NO SERVER $name" 1
+  AWS_OWN_RULES="$(state_get RULES)"
+  sec "Address $ip: exactly ports $portsl"
+  aws_ip_ports "$sg" "$ip" "$portsl" 0 || fail "read the rules"
+  [ "$AWS_IP_CHANGES" -gt 0 ] || end "UNCHANGED (nothing to change for $ip)" 0
+  ask_yes "Apply: $ip gets exactly ports $portsl, as listed above?" || end "NOT CONFIRMED" 1
+  aws_ip_ports "$sg" "$ip" "$portsl" 1; r=$?; state_put "RULES=$AWS_OWN_RULES"; [ "$r" = 0 ] || fail "change the rules"
+  local s a p; s=$(without "$(state_get SSH_FROM)" "$ip"); a=$(without "$(state_get ALLOW)" "$ip")
+  [[ " $portsl " == *" $(ssh_port) "* ]] && s=$(union "$s" "$ip")
+  for p in $(vpn_ports); do [[ " $portsl " == *" $p "* ]] && { a=$(union "$a" "$ip"); break; }; done
+  state_put "SSH_FROM=$s" "ALLOW=$a"; end "PORTS SET ($ip: $portsl)" 0
+}
 delete_tag() {   # NUMBER (nin-<n>): the instance and its network, in the order AWS needs; counts what failed
   local tv="$1" bad=0 x id
   for id in $(awsc ec2 describe-instances --filters "$(filt "$tv")" "Name=instance-state-name,Values=pending,running,stopping,stopped" --query 'Reservations[].Instances[].InstanceId' --output text); do

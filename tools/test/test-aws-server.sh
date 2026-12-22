@@ -126,10 +126,33 @@ run 0 --action list; check "list: every resource of the instance by number, once
 reset_calls; run 0 "${create[@]}"
 check "create again: nothing made" '[ "$rc" = 0 ] && [ "$(calls " create-vpc| create-subnet| create-security-group| import-key| run-instances| authorize-")" = 0 ]'
 
-reset_calls; run 0 --action allow --name D --allow "203.0.113.7/32 192.0.2.0/24"
-check "allow: one added, one removed on each VPN port" '[ "$rc" = 0 ] && [ "$(calls authorize-)" = 2 ] && [ "$(calls revoke-)" = 2 ] && ! grep -q "198.51.100.0/24" "$tmp/state/rules" && [ "$(grep -c "192.0.2.0/24" "$tmp/state/rules")" = 2 ]'
-check "allow: SSH rule kept, list saved" 'grep -q "^22 203.0.113.7/32" "$tmp/state/rules" && grep -q "^ALLOW=203.0.113.7/32 192.0.2.0/24$" "$tmp/inst/server-d/state/state.env"'
-
+reset_calls; run 0 --action allow --name D --allow "192.0.2.0/24"
+check "allow: the new address added on both VPN ports, nothing removed" '[ "$rc" = 0 ] && [ "$(calls authorize-)" = 2 ] && [ "$(calls revoke-)" = 0 ] && grep -q "^443 198.51.100.0/24" "$tmp/state/rules" && [ "$(grep -c " 192.0.2.0/24 " "$tmp/state/rules")" = 2 ] && grep -q "nothing removed" "$out"'
+check "allow: the lists grow (old and new kept), SSH untouched" 'grep -q "^22 203.0.113.7/32" "$tmp/state/rules" && grep -q "^ALLOW=203.0.113.7/32 198.51.100.0/24 192.0.2.0/24$" "$D/state/state.env" && grep -q "^SSH_FROM=203.0.113.7/32 198.51.100.9/32$" "$D/state/state.env"'
+reset_calls; run 0 --action allow --name D --allow "192.0.2.0/24"
+check "allow again with the same address: exists, nothing added or removed" '[ "$rc" = 0 ] && [ "$(calls "authorize-|revoke-")" = 0 ] && grep -q "port 443 from 192.0.2.0/24: exists" "$out"'
+# Rules anyone else added are never touched (2026-12-22: a user's SSH rule was removed, L93).
+echo "22 192.0.2.77/32 sgr-user1" >> "$tmp/state/rules"            # added by hand, no description
+echo "22 192.0.2.78/32 sgr-user2 nin:in" >> "$tmp/state/rules"     # by hand, carrying the tool's description
+reset_calls; run 0 --action allow --name D --ssh-from "203.0.113.50/32"
+check "rules: hand-made rules kept, with or without the tool's description; only the new address added" '[ "$rc" = 0 ] && grep -q "sgr-user1" "$tmp/state/rules" && grep -q "sgr-user2" "$tmp/state/rules" && [ "$(calls revoke-)" = 0 ] && [ "$(calls authorize-)" = 1 ] && grep -q "^22 203.0.113.50/32" "$tmp/state/rules"'
+check "rules: the ids of the rules the tool made are recorded in state.env" '[ "$(sed -n "s/^RULES=//p" "$D/state/state.env" | wc -w | tr -d " ")" -ge 6 ]'
+check "rules: allow and create never call revoke (only ports does, for its one address)" '[ "$(grep -c "revoke-security-group-ingress" "$root/aws/lib-aws.sh")" = 1 ] && ! grep -q "revoke-security-group-ingress" "$root/aws/aws-server-steps.sh" && sed -n "/^aws_ports_add()/,/^}/p" "$root/aws/lib-aws.sh" | grep -q -v revoke'
+grep -v -E "sgr-user[12]| 203.0.113.50/32 " "$tmp/state/rules" > "$tmp/state/rules.t"; mv "$tmp/state/rules.t" "$tmp/state/rules"
+# ports: for one address exactly the listed ports; its other rules go (also hand-made ones), other addresses untouched.
+echo "3389 203.0.113.7/32 sgr-hand3389" >> "$tmp/state/rules"     # the same address on another port, added by hand
+reset_calls; run 1 --action ports --name D --ip 203.0.113.7/32 --ports "443 8080"
+check "ports without --yes and no terminal: the plan shown, NOT CONFIRMED, nothing changed" '[ "$rc" = 1 ] && grep -q "NOT CONFIRMED" "$out" && grep -q "port 22 from 203.0.113.7/32: would remove" "$out" && [ "$(calls "authorize-|revoke-")" = 0 ]'
+reset_calls; run 0 --action ports --name D --ip 203.0.113.7/32 --ports "443 8080" --yes
+check "ports: listed ports kept or added, every other port of that address removed" '[ "$rc" = 0 ] && grep -q "^443 203.0.113.7/32 " "$tmp/state/rules" && grep -q "^8080 203.0.113.7/32 " "$tmp/state/rules" && ! grep -q -E "^(22|8443|3389) 203.0.113.7/32 " "$tmp/state/rules" && [ "$(calls revoke-)" = 3 ] && [ "$(calls authorize-)" = 1 ]'
+check "ports: other addresses untouched" 'grep -q "^443 198.51.100.0/24 " "$tmp/state/rules" && grep -q "^22 198.51.100.9/32 " "$tmp/state/rules"'
+check "ports: state lists follow (no SSH from it any more, still a VPN address)" '! grep -q "^SSH_FROM=.*203.0.113.7/32" "$D/state/state.env" && grep -q "^ALLOW=.*203.0.113.7/32" "$D/state/state.env"'
+reset_calls; run 0 --action ports --name D --ip 203.0.113.7/32 --ports "8080 443"
+check "ports again with the same set: nothing to change, no question" '[ "$rc" = 0 ] && [ "$(calls "authorize-|revoke-")" = 0 ] && grep -q "nothing to change" "$out"'
+run 2 --action ports --name D --ip 203.0.113.7/32 --ports "443 99999"; check "ports: a bad port number refused, exit 2" '[ "$rc" = 2 ]'
+run 2 --action ports --name D --ip "203.0.113.7/32 198.51.100.9/32" --ports "443"; check "ports: one address only, exit 2" '[ "$rc" = 2 ]'
+reset_calls; run 0 --action ports --name D --ip 203.0.113.7/32 --ports "22 443 8443" --yes
+check "ports: restore the address for the tests after" '[ "$rc" = 0 ] && grep -q "^22 203.0.113.7/32 " "$tmp/state/rules" && ! grep -q "^8080 203.0.113.7/32 " "$tmp/state/rules"'
 run 0 --action stop --name D; check "stop: STOPPED" '[ "$rc" = 0 ] && grep -q "^Status:     STOPPED" "$out"'
 run 0 --action start --name D
 check "stop/start: markers, ssh_config follows the new address" 'grep -q " stopped$" "$D/state/events.log" && grep -q " started 198.51.100.11$" "$D/state/events.log" && grep -q "HostName 198.51.100.11" "$D/ssh_config"'

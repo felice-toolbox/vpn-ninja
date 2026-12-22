@@ -30,18 +30,21 @@ case "$*" in
   *"ec2 disassociate-route-table"*) rm -f "$S/assoc" ;;
   *"ec2 describe-security-groups"*) nl "$(get sg)" ;;
   *"ec2 create-security-group"*) put sg sg-0f6 ;;
+  *"ec2 describe-security-group-rules"*"CidrIpv4=='"*)   # one address, every port: FromPort ToPort protocol id
+    c=$(printf '%s' "$q" | sed -n "s/.*CidrIpv4=='\([^']*\)'.*/\1/p"); touch "$S/rules"
+    awk -v c="$c" '$2 == c {print $1 "\t" $1 "\ttcp\t" $3}' "$S/rules" ;;
   *"ec2 describe-security-group-rules"*)
     p=$(port_of_query); touch "$S/rules"
-    if [ -n "$p" ]; then awk -v p="$p" '$1 == p && $4 ~ /^nin:/ {print $2 "\t" $3}' "$S/rules" 2>/dev/null
+    if [ -n "$p" ]; then awk -v p="$p" '$1 == p {d = ($4 == "" ? "None" : $4); print $2 "\t" $3 "\t" d}' "$S/rules" 2>/dev/null   # every rule of the port, as AWS answers
     else awk '{print $1 "\t" $2 "\t" $4}' "$S/rules" 2>/dev/null; fi ;;
   *"ec2 authorize-security-group-ingress"*)
     perm=$(printf '%s' "$*" | sed -n 's/.*--ip-permissions \([^ ]*\).*/\1/p')
     p=$(printf '%s' "$perm" | sed -n 's/.*FromPort=\([0-9]*\),.*/\1/p'); c=$(printf '%s' "$perm" | sed -n 's/.*CidrIp=\([^,]*\),.*/\1/p')
     d=$(printf '%s' "$perm" | sed -n 's/.*Description=\([^}]*\)}.*/\1/p')
     n=$(( $(cat "$S/rule-n" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$S/rule-n"
-    echo "$p $c sgr-$n $d" >> "$S/rules" ;;
+    echo "$p $c sgr-$n $d" >> "$S/rules"; echo "sgr-$n" ;;
   *"ec2 revoke-security-group-ingress"*)
-    id=$(printf '%s' "$*" | sed -n 's/.*--security-group-rule-ids \([^ ]*\).*/\1/p'); grep -v " $id " "$S/rules" > "$S/rules.t"; mv "$S/rules.t" "$S/rules" ;;
+    id=$(printf '%s' "$*" | sed -n 's/.*--security-group-rule-ids \([^ ]*\).*/\1/p'); grep -v -E " $id( |$)" "$S/rules" > "$S/rules.t"; mv "$S/rules.t" "$S/rules" ;;
   *"ec2 describe-key-pairs"*) if [ -f "$S/key" ]; then if [ "$q" = 'KeyPairs[].KeyPairId' ]; then echo key-0a7; else get key; echo; fi; else echo; fi ;;
   *"ec2 import-key-pair"*) f=$(printf '%s' "$*" | sed -n 's/.*fileb:\/\/\([^ ]*\).*/\1/p'); [ -f "$f" ] || exit 255; put key "$(printf '%s' "$*" | sed -n 's/.*--key-name \([^ ]*\).*/\1/p')" > /dev/null ;;
   *"ec2 delete-key-pair"*) rm -f "$S/key" ;;

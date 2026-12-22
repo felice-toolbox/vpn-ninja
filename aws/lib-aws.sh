@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# lib-aws.sh v1.0 - shared parts of the AWS server scripts (sourced, not run): the keys from aws.env, interactive input
-# checked and asked again, and the VPN ports' rules reconciled to the listed addresses with the plain AWS CLI (D-35).
+# lib-aws.sh v1.1 - shared parts of the AWS server scripts (sourced, not run): the keys from aws.env, interactive input
+# checked and asked again, and addresses added to the firewall (never removed) with the plain AWS CLI (D-35, L93).
 # No test of its own: covered by tools/test/test-aws-server.sh (stub aws, stub awsomnia).
-# shellcheck disable=SC2034,SC2015  # variables are read by the sourcing scripts; in A && echo || B the echo never fails
+# shellcheck disable=SC2034,SC2015,SC2086  # variables are read by the sourcing scripts; in A && echo || B the echo never fails
 
 # What AWS sees is neutral (the user, 2026-12-22): no project, server or purpose name in any tag, name, description
 # or key comment; only the instance's number. The local names (D, server-d) stay in the instance folder.
 AWS_NIN_KEY="nin"                         # every piece made carries nin=nin-<n>, the instance's number (list finds all)
 AWS_RULE_PREFIX="nin:"                    # the description of every security-group rule these scripts make
+AWS_OWN_RULES=""                          # the ids of the rules this tool made (state.env RULES=), as a record
 AWS_VPN_PORTS="443 8443"                  # the Xray ports (server/setup-server.sh): Vision and XHTTP
 
 # aws_env_load FILE: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and an optional AWS_SESSION_TOKEN from FILE, written as
@@ -49,32 +50,57 @@ aws_check_cidr() {   # CIDR -> 0 when it is an IPv4 address with /0-/32
   [ "${BASH_REMATCH[5]}" -le 32 ]
 }
 
-# aws_ports_reconcile SG "PORTS" "CIDRS" APPLY: on each port, exactly CIDRS are admitted among this tool's own rules
-# (description starting with AWS_RULE_PREFIX); missing ones are added, own ones not listed are removed, rules made by
-# anyone else are left alone. Prints one line per change; APPLY=0 only says what it would do.
-aws_ports_reconcile() {
-  local sg="$1" ports="$2" cidrs="$3" apply="$4" p c have
+# aws_ports_add SG "PORTS" "CIDRS": on each port, each address in CIDRS is admitted: added when no rule admits it yet,
+# its AWS rule id recorded in AWS_OWN_RULES (state.env RULES=). Nothing already there is ever changed or removed,
+# whoever made it (the user, 2026-12-22: allow only adds; L93). Prints one line per address.
+aws_ports_add() {
+  local sg="$1" ports="$2" cidrs="$3" p c have nid
   for p in $ports; do
     have=$(awsc ec2 describe-security-group-rules --filters "Name=group-id,Values=$sg" \
-      --query "SecurityGroupRules[?IsEgress==\`false\` && FromPort==\`$p\` && ToPort==\`$p\` && starts_with(Description || '', '$AWS_RULE_PREFIX')].[CidrIpv4,SecurityGroupRuleId]" \
+      --query "SecurityGroupRules[?IsEgress==\`false\` && FromPort==\`$p\` && ToPort==\`$p\`].CidrIpv4" \
       --output text 2>/dev/null) || { echo "  FAILED to read the rules of $sg"; return 1; }
     for c in $cidrs; do
-      if printf '%s\n' "$have" | awk '{print $1}' | grep -q -x -F -- "$c"; then echo "  port $p from $c: exists"
-      elif [ "$apply" = 1 ]; then
-        awsc ec2 authorize-security-group-ingress --group-id "$sg" \
-          --ip-permissions "IpProtocol=tcp,FromPort=$p,ToPort=$p,IpRanges=[{CidrIp=$c,Description=${AWS_RULE_PREFIX}in}]" > /dev/null \
-          && echo "  port $p from $c: added" || { echo "  port $p from $c: FAILED"; return 1; }
-      else echo "  port $p from $c: would add"; fi
+      if printf '%s\n' "$have" | tr '\t' '\n' | grep -q -x -F -- "$c"; then echo "  port $p from $c: exists"; continue; fi
+      nid=$(awsc ec2 authorize-security-group-ingress --group-id "$sg" \
+        --ip-permissions "IpProtocol=tcp,FromPort=$p,ToPort=$p,IpRanges=[{CidrIp=$c,Description=${AWS_RULE_PREFIX}in}]" \
+        --query 'SecurityGroupRules[0].SecurityGroupRuleId' --output text) && [ -n "$nid" ] || { echo "  port $p from $c: FAILED"; return 1; }
+      AWS_OWN_RULES="${AWS_OWN_RULES:+$AWS_OWN_RULES }$nid"; echo "  port $p from $c: added ($nid)"
     done
-    while read -r c id; do
-      [ -n "${c:-}" ] || continue
-      case " $cidrs " in *" $c "*) continue ;; esac
-      if [ "$apply" = 1 ]; then
-        awsc ec2 revoke-security-group-ingress --group-id "$sg" --security-group-rule-ids "$id" > /dev/null \
-          && echo "  port $p from $c: removed (not listed)" || { echo "  port $p from $c: remove FAILED"; return 1; }
-      else echo "  port $p from $c: would remove (not listed)"; fi
-    done <<< "$have"
   done
+}
+
+# aws_ip_ports SG CIDR "PORTS" APPLY: the address CIDR is admitted on exactly PORTS (TCP, one port per rule): a listed
+# port without a rule for it is added; every other rule for exactly this address (another port, a port range, another
+# protocol) is removed, whoever made it, since the user names the address. Rules for other addresses are never read
+# for change. APPLY=0 only prints the plan. AWS_IP_CHANGES counts the changes (planned or made).
+aws_ip_ports() {
+  local sg="$1" c="$2" ports="$3" apply="$4" rows from to proto id p nid
+  AWS_IP_CHANGES=0
+  rows=$(awsc ec2 describe-security-group-rules --filters "Name=group-id,Values=$sg" \
+    --query "SecurityGroupRules[?IsEgress==\`false\` && CidrIpv4=='$c'].[FromPort,ToPort,IpProtocol,SecurityGroupRuleId]" \
+    --output text 2>/dev/null) || { echo "  FAILED to read the rules of $sg"; return 1; }
+  while read -r from to proto id; do
+    [ -n "${id:-}" ] || continue
+    if [ "$proto" = tcp ] && [ "$from" = "$to" ] && [[ " $ports " == *" $from "* ]]; then echo "  port $from from $c: kept"; continue; fi
+    AWS_IP_CHANGES=$((AWS_IP_CHANGES + 1))
+    if [ "$apply" != 1 ]; then echo "  port $from from $c: would remove ($proto $from-$to, $id)"; continue; fi
+    awsc ec2 revoke-security-group-ingress --group-id "$sg" --security-group-rule-ids "$id" > /dev/null || { echo "  port $from from $c: remove FAILED"; return 1; }
+    AWS_OWN_RULES=$(printf '%s\n' $AWS_OWN_RULES | grep -v -x -F -- "$id" | tr '\n' ' '); AWS_OWN_RULES="${AWS_OWN_RULES% }"   # split on purpose
+    echo "  port $from from $c: removed ($id)"
+  done <<< "$rows"
+  for p in $ports; do
+    printf '%s\n' "$rows" | awk -v p="$p" '$3 == "tcp" && $1 == p && $2 == p {f = 1} END {exit !f}' && continue
+    AWS_IP_CHANGES=$((AWS_IP_CHANGES + 1))
+    if [ "$apply" != 1 ]; then echo "  port $p from $c: would add"; continue; fi
+    nid=$(awsc ec2 authorize-security-group-ingress --group-id "$sg" \
+      --ip-permissions "IpProtocol=tcp,FromPort=$p,ToPort=$p,IpRanges=[{CidrIp=$c,Description=${AWS_RULE_PREFIX}in}]" \
+      --query 'SecurityGroupRules[0].SecurityGroupRuleId' --output text) && [ -n "$nid" ] || { echo "  port $p from $c: FAILED"; return 1; }
+    AWS_OWN_RULES="${AWS_OWN_RULES:+$AWS_OWN_RULES }$nid"; echo "  port $p from $c: added ($nid)"
+  done
+}
+v_ports() {
+  local p; [ -n "${1// /}" ] || { echo "  not valid: at least one port is needed" >&2; return 1; }
+  for p in $1; do [[ "$p" =~ ^[0-9]+$ ]] && [ "$p" -ge 1 ] && [ "$p" -le 65535 ] || { echo "  not valid: '$p' (a port is 1 to 65535)" >&2; return 1; }; done
 }
 
 # ---- Interactive input: a wrong answer is explained and asked again; never a halt at the terminal ----
