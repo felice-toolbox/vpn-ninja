@@ -6,6 +6,8 @@ The VM checks are complete. The router trial is pending. Keep BERYL-7C95 frozen.
 
 Terms: [glossary](GLOSSARY.md).
 
+**Server C: parked (user, 2026-12-25).** The server was terminated (the user's statement) and the user is discussing it with the hoster's support. No work, check or renewal until support answers. It stays excluded (D-33). `mac/block-scope.sh` on 2026-12-25 from the home line: ADDRESS ONLY.
+
 **BERYL-150F (2026-12-25): everything through the VPN except `.ru`, `.рф`, `.рус` (D-38), working.** Podkop check 20 of 20 with the VPN on; paused gives plain internet. ChatGPT's trace shows the VPN exit (user's report). Cause of an earlier bypass: L95. `yandex.ru/internet` shows the provider's address (user's report), so `.ru` goes direct; `2ip.ru` shows the VPN's because it redirects to a `.io` name. Not yet checked: a reboot. The link is still the alwaysdata emergency entry, now carrying all non-Russian traffic.
 
 **Server D (AWS) ended, 2026-12-22 (D-37).** D1 (Stockholm, t3.micro, created with `aws/aws-server.sh`) passed key-only login and SMOKE GO from the home line on both links (exit `<SERVER_D_IP>`, camouflage `<CAMOUFLAGE_D>`), then AWS flagged Xray as malware and reported it. Terminated and fully deleted (`list`: 0 resources exist). AWS is not used for VPN servers again. Next server: B (Webdock).

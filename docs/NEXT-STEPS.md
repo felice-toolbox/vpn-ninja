@@ -66,10 +66,10 @@ built before the user approves it.
    reduce dependence on C. Test B from Russia with the Python probe
    (`probe/`, D-26; on Windows its first run is also the Windows test), then B's Vision link next to C's in Podkop on
    both routers with automatic switch-over (URLTest; BERYL-7C95 needs a freeze exception for it, D-29).
-2. **Server C's evening monitor** (test 3, [RU-PC-RUN.md](RU-PC-RUN.md) step 2 or the Python probe): smoke test first
+2. *(Parked with server C.)* **Server C's evening monitor** (test 3, [RU-PC-RUN.md](RU-PC-RUN.md) step 2 or the Python probe): smoke test first
    (`GO` for both links), then from before 19:00 local past 23:00. probe.ini is fixed (L79). The overnight run of
    2026-12-08/09 (Vision 100 % for 9 h) is the long-period evidence; only the evening is missing.
-3. **Renew server C before 2027-01-02** (manual, monthly).
+3. **Server C: parked** until the hoster's support answers (terminated; user, 2026-12-25). No renewal or checks before that. Its paid period ends 2027-01-02.
 3b. **DLINK-TW11: done 2026-12-21** ([runbook](DLINK-TW11-RUN.md)): moved from the operator's MTS 4.0.7 to D-Link's standard 1.0.5, proven free of MTS in its flash, remote services off and proven, measured on the provider's line (cable 70-76, Wi-Fi 2.4 GHz 51-68 Mbit/s). Unplugged and kept as it is (user). Not a VLESS router (D-06 unchanged). Not measured: its 5 GHz.
 4. Optional, quick: the phone's XHTTP entry (8443) on mobile data; other Russian operators (MTS, MegaFon, Tele2).
 5. Later: **G4** (GlobalProtect and AWS Client VPN on the work laptop behind BERYL; gate 0.1, the employer's approval,
