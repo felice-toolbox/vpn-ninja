@@ -93,3 +93,57 @@ class ReaderTests(unittest.TestCase):
                 patch.object(check, 'probe') as probe, contextlib.redirect_stdout(io.StringIO()):
             self.assertFalse(check.validate(['private'], True, 'direct'))
             probe.assert_not_called()
+
+
+class TransferTests(unittest.TestCase):
+    """One passing Trojan link may leave the worker, only on the private stream."""
+    LINKS = ['vless://private-v', 'trojan://private-bad', 'trojan://private-good', 'trojan://private-next']
+
+    def run_offer(self, links, traffic, baseline=True):
+        out, private = io.StringIO(), io.StringIO()
+        kinds = {link: {'type': link.partition('://')[0], 'tag': 'x', 'server': 'h'} for link in links}
+        with patch.object(check, 'decode', side_effect=lambda link: dict(kinds[link], link=link)), \
+                patch.object(check, 'public_host', return_value=True), \
+                patch.object(check, 'config_ok', return_value=True), \
+                patch.object(check, 'probe', side_effect=lambda ob: traffic[ob['link']]), \
+                contextlib.redirect_stdout(out):
+            offered = check.offer(links, baseline, '198.51.100.1', private)
+        for secret in ['private-v', 'private-bad', 'private-good', 'private-next', '198.51.100.2']:
+            self.assertNotIn(secret, out.getvalue())
+        return offered, private.getvalue(), out.getvalue()
+
+    def test_first_passing_trojan_link_and_its_exit(self):
+        offered, private, out = self.run_offer(self.LINKS, {
+            'vless://private-v': (True, '198.51.100.2'), 'trojan://private-bad': (True, '198.51.100.1'),
+            'trojan://private-good': (True, '198.51.100.2'), 'trojan://private-next': (True, '198.51.100.3')})
+        self.assertTrue(offered)
+        self.assertEqual(private, 'PRIVATE-LINK=trojan://private-good\nPRIVATE-EXIT=198.51.100.2\n')
+        self.assertIn('selected=03', out)
+
+    def test_the_link_follows_the_result_not_the_position(self):
+        traffic = {'trojan://private-good': (True, '198.51.100.2'), 'trojan://private-bad': (False, '198.51.100.3')}
+        offered, private, _ = self.run_offer(['trojan://private-good', 'trojan://private-bad'], traffic)
+        self.assertEqual(private.splitlines()[0], 'PRIVATE-LINK=trojan://private-good')
+
+    def test_nothing_is_offered_without_a_full_pass(self):
+        for result in [(False, '198.51.100.2'), (True, '198.51.100.1'), (True, None)]:
+            offered, private, out = self.run_offer(['trojan://private-good'], {'trojan://private-good': result})
+            self.assertFalse(offered)
+            self.assertEqual(private, '')
+            self.assertIn('selected=none', out)
+
+    def test_nothing_is_offered_when_the_control_failed(self):
+        offered, private, _ = self.run_offer(
+            ['trojan://private-good'], {'trojan://private-good': (True, '198.51.100.2')}, baseline=False)
+        self.assertFalse(offered)
+        self.assertEqual(private, '')
+
+    def test_validation_alone_keeps_every_link(self):
+        out, err = io.StringIO(), io.StringIO()
+        with patch.object(check, 'decode', return_value={'type': 'trojan', 'server': 'h'}), \
+                patch.object(check, 'public_host', return_value=True), \
+                patch.object(check, 'config_ok', return_value=True), \
+                patch.object(check, 'probe', return_value=(True, '198.51.100.2')), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertTrue(check.validate(['trojan://private-good'], True, '198.51.100.1'))
+        self.assertNotIn('private-good', out.getvalue() + err.getvalue())

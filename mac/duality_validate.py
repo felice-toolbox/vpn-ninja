@@ -1,4 +1,5 @@
-"""Guest worker for duality-validate.sh. Only fixed labels and counts go to stdout."""
+"""Guest worker for duality-validate.sh. Only fixed labels and counts go to stdout.
+With "transfer", one passing link and its exit address go to stderr, the private stream."""
 import base64
 import http.client
 import ipaddress
@@ -157,7 +158,7 @@ def label(value):
     return 'ok' if value else 'failed'
 
 
-def validate(links, live, baseline=None):
+def validate(links, live, baseline=None, keep=None):
     checked, passed = [], 0
     for i, link in enumerate(links, 1):
         row = f'profile={i:02d}'
@@ -185,6 +186,8 @@ def validate(links, live, baseline=None):
                 change = compare_exit(baseline, address)
                 row += f' https204={label(ok)} exit_ipv4={change}'
                 passed += int(ok and change == 'changed')
+                if keep is not None and ok and change == 'changed' and protocol == 'trojan':
+                    keep.append((i, link, address))
         except Exception:
             # Exceptions can contain server names, URLs or decoded config.
             row += f' {stage}=failed'
@@ -198,7 +201,21 @@ def validate(links, live, baseline=None):
     return group and len(checked) == len(links) and (not live or passed == len(links))
 
 
-def main(mode):
+def offer(links, control_ok, baseline, private):
+    """Validate, then hand the first fully passing Trojan link and its exit address to the private stream only."""
+    kept = []
+    validate(links, True, baseline, kept)
+    if not (control_ok and kept):
+        print('selected=none', flush=True)
+        return False
+    number, link, address = kept[0]
+    print(f'selected={number:02d}', flush=True)
+    private.write(f'PRIVATE-LINK={link}\nPRIVATE-EXIT={address}\n')
+    private.flush()
+    return True
+
+
+def main(mode, transfer=False):
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     if mode in ('fixture', 'control'):
         links = ['vless' + f'://{uuid.uuid4()}@192.0.2.1:443?security=tls&sni=example.invalid&type={t}'
@@ -233,12 +250,14 @@ def main(mode):
         change = compare_exit(before, after)
         print(f'loopback_direct_https204={label(via)} exit_ipv4={change}')
         return ok and via and change == 'same'
+    if transfer:
+        return offer(links, ok, before, sys.stderr)
     return validate(links, True, before) and ok and not ignored
 
 
 if __name__ == '__main__':
     try:
-        sys.exit(0 if main(sys.argv[1]) else 1)
+        sys.exit(0 if main(sys.argv[1], sys.argv[2:] == ['transfer']) else 1)
     except Exception:
         print('validator=failed')
         sys.exit(2)
