@@ -71,6 +71,25 @@ grep -q '^DIRECT vk.com' "$out" && grep -q '^LIST com' "$out" && ok "black list:
 run '--apply --domains "com ai" --direct-domains "vk.com"'; st "UNCHANGED" "black list: the same again is UNCHANGED"
 run '--apply --domains "com ai"'; st "APPLIED (2 domains, 0 direct" "black list emptied: applied"
 [ -z "$(ict 'uci -q get podkop.vpnn_direct || true')" ] && ! ict 'test -e /etc/podkop/direct-domains.lst' && ok "black list emptied: section and file removed" || bad "black list not removed"
+# v1.3: all-except: the whole LAN into the VPN but the given suffixes, which go direct (D-38)
+ict "uci set network.lan.ipaddr='10.77.0.1/24' 2>/dev/null || { touch /etc/config/network; uci set network.lan=interface; uci set network.lan.ipaddr='10.77.0.1/24'; }; uci commit network
+uci add_list podkop.settings.routing_excluded_ips=10.77.0.50; uci set podkop.main.proxy_string=vless-kept; uci add_list podkop.main.user_domains=left.example; uci commit podkop"
+run '--all-except "ru"'; st "APPLIED (all through the VPN except 1 suffixes)" "all-except: applied"
+[ "$(ict 'uci -q get podkop.main.fully_routed_ips')" = 10.77.0.0/24 ] && ok "all-except: the LAN range is fully routed" || bad "all-except: range $(ict 'uci -q get podkop.main.fully_routed_ips')"
+[ -z "$(ict 'uci -q get podkop.main.community_lists || true')" ] && [ -z "$(ict 'uci -q get podkop.main.local_domain_lists || true')" ] && ok "all-except: no VPN lists left" || bad "all-except: VPN lists left"
+[ "$(ict 'uci -q get podkop.vpnn_direct.connection_type')" = exclusion ] && [ "$(ict 'cat /etc/podkop/direct-domains.lst')" = ru ] && ok "all-except: ru in the exclusion section" || bad "all-except: exclusion $(ict 'uci show podkop.vpnn_direct')"
+[ "$(ict 'uci -q get podkop.main.proxy_string')" = vless-kept ] && [ "$(ict 'uci -q get podkop.settings.routing_excluded_ips')" = 10.77.0.50 ] && ok "all-except: the link and excluded devices kept" || bad "all-except: link or exclusions changed"
+[ "$(ict 'uci -q get podkop.settings.source_network_interfaces')" = br-lan ] && ok "all-except: source br-lan" || bad "all-except: interfaces"
+grep -q '^MODE everything' "$out" && grep -q '^DIRECT ru' "$out" && ok "all-except: shown" || bad "all-except: show"
+run '--all-except "ru"'; st UNCHANGED "all-except again: UNCHANGED"
+ict 'date > /etc/mode-switch.paused'; n=$(restarts)
+run '--all-except "ru su"'; st "APPLIED" "all-except while paused: applied"
+[ "$(restarts)" = "$n" ] && ok "all-except while paused: not restarted" || bad "paused restarts $(restarts)"
+ict 'rm -f /etc/mode-switch.paused'
+run '--apply --domains "com"'; st "APPLIED" "back to split routing"
+[ -z "$(ict 'uci -q get podkop.main.fully_routed_ips || true')" ] && ok "back to split: fully routed removed" || bad "back to split"
+run '--all-except ""'; [ "$(cat "$rcf")" = 2 ] && ok "all-except without a suffix: exit 2" || bad "empty: rc $(cat "$rcf")"
+run '--all-except "Bad_Domain"'; [ "$(cat "$rcf")" = 2 ] && ok "all-except with a bad suffix: exit 2" || bad "bad suffix: rc $(cat "$rcf")"
 run '--apply --domains "a..b"'; [ "$(cat "$rcf")" = 2 ] && ok "a malformed domain (a..b): exit 2" || bad "a..b: rc $(cat "$rcf")"
 run '--apply --domains "Bad_Domain"'; [ "$(cat "$rcf")" = 2 ] && ok "bad domain: exit 2" || bad "bad domain: rc $(cat "$rcf")"
 run '--frobnicate'; [ "$(cat "$rcf")" = 2 ] && ok "unknown option: exit 2" || bad "unknown option"
